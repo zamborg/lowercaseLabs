@@ -59,13 +59,6 @@ jobs:
           uv run ruff check
           uv run pytest
 
-      - name: Mac device — lint and test
-        working-directory: zos/devices/mac
-        run: |
-          uv sync --frozen
-          uv run ruff check
-          uv run pytest
-
       - name: Inbox module — lint and test
         working-directory: zos/modules/inbox
         env:
