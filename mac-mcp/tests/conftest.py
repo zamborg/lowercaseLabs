@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from zos_mac.contacts import ContactsIndex
-from zos_mac.typedstream import build_typedstream_attributed_body
+from mac_mcp.contacts import ContactsIndex
+from mac_mcp.typedstream import build_typedstream_attributed_body
 
 APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=UTC)
 BASE = datetime(2026, 11, 20, 12, 0, 0, tzinfo=UTC)
@@ -208,7 +208,7 @@ def insert_outgoing(chat_db: Path, chat_rowid: int, text: str, *, error: int = 0
 @pytest.fixture(autouse=True)
 def _never_real_addressbook(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
     """Privacy guard: a ContactsIndex built without an explicit root must not read the real one."""
-    import zos_mac.contacts as contacts_mod
+    import mac_mcp.contacts as contacts_mod
 
     empty = tmp_path_factory.mktemp("no-addressbook") / "AddressBook"
     monkeypatch.setattr(contacts_mod, "DEFAULT_ADDRESSBOOK_ROOT", empty)
@@ -217,7 +217,7 @@ def _never_real_addressbook(tmp_path_factory: pytest.TempPathFactory, monkeypatc
 @pytest.fixture(autouse=True)
 def _never_real_send_subprocesses(monkeypatch: pytest.MonkeyPatch) -> None:
     """Safety guard: tests must never execute real `shortcuts` or `osascript` sends."""
-    import zos_mac.send as send_mod
+    import mac_mcp.send as send_mod
 
     async def _forbid(argv: Sequence[str]) -> tuple[int, str, str]:
         raise AssertionError(f"Unmocked send subprocess invoked in test: {argv!r}")

@@ -1,6 +1,6 @@
 """Standalone macOS stdio MCP server: Contacts, iMessage/SMS, and a persistent tmux shell.
 
-Works directly with any stdio MCP client (e.g. Claude Desktop) or relayed to ZOS via `zos-device`.
+Works directly with any stdio MCP client (Claude Code, Codex, Claude Desktop) or behind a remote bridge.
 """
 
 from __future__ import annotations
@@ -21,22 +21,28 @@ import mcp_types as types
 from mcp.server.lowlevel.server import Server
 from mcp.server.stdio import stdio_server
 
-from zos_mac.chatdb import (
+from mac_mcp.chatdb import (
     MAX_READ_LIMIT,
     MAX_THREADS_LIMIT,
     AmbiguousRecipientError,
     ChatStore,
 )
-from zos_mac.contacts import DEFAULT_ADDRESSBOOK_ROOT, MAX_CONTACT_RESULTS, ContactsIndex
-from zos_mac.messages import MessagesIndex
-from zos_mac.send import MAX_SEND_CHARS, VALID_SEND_BACKENDS, MessageSender, validate_send_backend
-from zos_mac.shell import DEFAULT_TIMEOUT_S, MAX_TIMEOUT_S, TmuxShellRunner
+from mac_mcp.contacts import DEFAULT_ADDRESSBOOK_ROOT, MAX_CONTACT_RESULTS, ContactsIndex
+from mac_mcp.messages import MessagesIndex
+from mac_mcp.send import MAX_SEND_CHARS, VALID_SEND_BACKENDS, MessageSender, validate_send_backend
+from mac_mcp.shell import (
+    DEFAULT_TIMEOUT_S,
+    DEFAULT_TMUX_SESSION,
+    DEFAULT_TMUX_SOCKET,
+    MAX_TIMEOUT_S,
+    TmuxShellRunner,
+)
 
-logger = logging.getLogger("zos_mac")
+logger = logging.getLogger("mac_mcp")
 
-SERVER_VERSION = "0.3.1"
+SERVER_VERSION = "0.4.0"
 DEFAULT_CHAT_DB_PATH = Path("~/Library/Messages/chat.db")
-DEFAULT_INDEX_DB_PATH = Path("~/.zos-actuator/messages.db")
+DEFAULT_INDEX_DB_PATH = Path("~/.mac-mcp/messages.db")
 
 TEXTING_WORKFLOW = (
     "To text someone by name: contacts_search -> (optionally messages_threads / messages_read "
@@ -49,9 +55,11 @@ class MacDeviceConfig:
     chat_db_path: Path = DEFAULT_CHAT_DB_PATH
     index_db_path: Path = DEFAULT_INDEX_DB_PATH
     addressbook_root: Path = DEFAULT_ADDRESSBOOK_ROOT
-    tmux_socket: str = "zos"
-    tmux_session: str = "zos"
+    tmux_socket: str = DEFAULT_TMUX_SOCKET
+    tmux_session: str = DEFAULT_TMUX_SESSION
+    tmux_bin: str | None = None
     send_backend: str = "auto"
+    shortcut_name: str | None = None
 
     @classmethod
     def resolve(
@@ -63,7 +71,9 @@ class MacDeviceConfig:
         addressbook_root: Path | None = None,
         tmux_socket: str | None = None,
         tmux_session: str | None = None,
+        tmux_bin: str | None = None,
         send_backend: str | None = None,
+        shortcut_name: str | None = None,
     ) -> MacDeviceConfig:
         raw: dict[str, Any] = {}
         if config_path is not None:
@@ -75,13 +85,17 @@ class MacDeviceConfig:
             return (override if override is not None else Path(str(raw.get(key, str(default))))).expanduser()
 
         raw_backend = send_backend if send_backend is not None else str(raw.get("send_backend", "auto"))
+        raw_tmux_bin = tmux_bin if tmux_bin is not None else raw.get("tmux_bin")
+        raw_shortcut = shortcut_name if shortcut_name is not None else raw.get("shortcut_name")
         return cls(
             chat_db_path=pick(chat_db_path, "chat_db_path", DEFAULT_CHAT_DB_PATH),
             index_db_path=pick(index_db_path, "index_db_path", DEFAULT_INDEX_DB_PATH),
             addressbook_root=pick(addressbook_root, "addressbook_root", DEFAULT_ADDRESSBOOK_ROOT),
-            tmux_socket=tmux_socket or str(raw.get("tmux_socket", "zos")),
-            tmux_session=tmux_session or str(raw.get("tmux_session", "zos")),
+            tmux_socket=tmux_socket or str(raw.get("tmux_socket", DEFAULT_TMUX_SOCKET)),
+            tmux_session=tmux_session or str(raw.get("tmux_session", DEFAULT_TMUX_SESSION)),
+            tmux_bin=str(raw_tmux_bin).strip() if raw_tmux_bin else None,
             send_backend=validate_send_backend(raw_backend),
+            shortcut_name=str(raw_shortcut).strip() if raw_shortcut else None,
         )
 
 
@@ -185,7 +199,7 @@ def _tool_definitions() -> list[types.Tool]:
             name="messages_send",
             description=(
                 "Send an iMessage (or SMS) from the Mac's Messages app. Uses the macOS Shortcuts "
-                "backend ('ZOS Send Message') when installed for 1:1 handles, or AppleScript as "
+                "backend ('Mac MCP Send Message') when installed for 1:1 handles, or AppleScript as "
                 "fallback (AppleScript is required for group chat_id targets). `to` is a phone "
                 "number, an email, a chat_id (required for group chats), or a contact id from "
                 "contacts_search. For a contact with several handles the one from the most recent "
@@ -201,12 +215,12 @@ def _tool_definitions() -> list[types.Tool]:
                 },
                 "required": ["to", "text"],
             },
-            # No readOnlyHint: ZOS defaults this tool to the `external` tier (approval required).
+            # No readOnlyHint: treated as an external side-effecting tool requiring confirmation.
             annotations=types.ToolAnnotations(destructive_hint=False, open_world_hint=True),
         ),
         types.Tool(
             name="shell_run",
-            description="Run a command in a persistent local tmux shell session (`tmux -L zos`).",
+            description="Run a command in a persistent local tmux shell session (`tmux -L mac-mcp`).",
             input_schema={
                 "type": "object",
                 "properties": {
@@ -351,7 +365,7 @@ def build_mac_mcp_server(
         )
 
     return Server(
-        "zos-mac",
+        "mac-mcp",
         version=SERVER_VERSION,
         on_list_tools=on_list_tools,
         on_call_tool=on_call_tool,
@@ -363,10 +377,15 @@ async def run_stdio(config: MacDeviceConfig) -> None:
     contacts = ContactsIndex(config.addressbook_root)
     messages_index = MessagesIndex(config.chat_db_path, config.index_db_path, contacts=contacts)
     chat_store = ChatStore(config.chat_db_path, contacts)
-    sender = MessageSender(chat_store, send_backend=config.send_backend)
+    sender = MessageSender(
+        chat_store,
+        send_backend=config.send_backend,
+        shortcut_name=config.shortcut_name,
+    )
     shell_runner = TmuxShellRunner(
         socket_name=config.tmux_socket,
         session_name=config.tmux_session,
+        tmux_bin=config.tmux_bin,
     )
     server = build_mac_mcp_server(
         messages_index,
@@ -381,7 +400,7 @@ async def run_stdio(config: MacDeviceConfig) -> None:
 
 def parse_args(argv: Sequence[str] | None = None) -> MacDeviceConfig:
     parser = argparse.ArgumentParser(
-        prog="zos-mac",
+        prog="mac-mcp",
         description="Standalone macOS stdio MCP server (Contacts, iMessage/SMS, tmux shell).",
     )
     parser.add_argument(
@@ -390,7 +409,7 @@ def parse_args(argv: Sequence[str] | None = None) -> MacDeviceConfig:
         default=None,
         help=(
             "Optional TOML config file (reads chat_db_path, index_db_path, addressbook_root, "
-            "tmux_socket, tmux_session, send_backend)"
+            "tmux_socket, tmux_session, tmux_bin, send_backend, shortcut_name)"
         ),
     )
     parser.add_argument("--chat-db", type=Path, default=None, help="Override Messages chat.db path")
@@ -398,13 +417,26 @@ def parse_args(argv: Sequence[str] | None = None) -> MacDeviceConfig:
     parser.add_argument(
         "--addressbook-root", type=Path, default=None, help="Override AddressBook directory"
     )
-    parser.add_argument("--tmux-socket", type=str, default=None, help="Override tmux socket name (default: zos)")
-    parser.add_argument("--tmux-session", type=str, default=None, help="Override tmux session name (default: zos)")
+    parser.add_argument(
+        "--tmux-socket", type=str, default=None, help=f"Override tmux socket name (default: {DEFAULT_TMUX_SOCKET})"
+    )
+    parser.add_argument(
+        "--tmux-session", type=str, default=None, help=f"Override tmux session name (default: {DEFAULT_TMUX_SESSION})"
+    )
+    parser.add_argument(
+        "--tmux-bin", type=str, default=None, help="Override absolute path to tmux binary"
+    )
     parser.add_argument(
         "--send-backend",
         choices=VALID_SEND_BACKENDS,
         default=None,
         help="Message send backend: auto (default), shortcuts, or applescript",
+    )
+    parser.add_argument(
+        "--shortcut-name",
+        type=str,
+        default=None,
+        help="Override macOS Shortcut name for sending messages (default: 'Mac MCP Send Message')",
     )
     ns = parser.parse_args(argv)
     return MacDeviceConfig.resolve(
@@ -414,12 +446,14 @@ def parse_args(argv: Sequence[str] | None = None) -> MacDeviceConfig:
         addressbook_root=ns.addressbook_root,
         tmux_socket=ns.tmux_socket,
         tmux_session=ns.tmux_session,
+        tmux_bin=ns.tmux_bin,
         send_backend=ns.send_backend,
+        shortcut_name=ns.shortcut_name,
     )
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    logging.basicConfig(level=os.environ.get("ZOS_MAC_LOG_LEVEL", "WARNING"))
+    logging.basicConfig(level=os.environ.get("MAC_MCP_LOG_LEVEL", "WARNING"))
     cfg = parse_args(argv)
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(run_stdio(cfg))

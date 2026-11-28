@@ -1,8 +1,10 @@
 """Send iMessage/SMS via macOS Shortcuts (primary) or Messages.app AppleScript, then confirm via chat.db.
 
 - Primary backend (`shortcuts`): writes `{"to": handle, "text": text}` to a private `0600`
-  temp file (removed in `finally`) and runs `/usr/bin/shortcuts run "ZOS Send Message" --input-path <file>`
-  via `create_subprocess_exec` (no shell, argv only).
+  temp file (removed in `finally`) and runs `/usr/bin/shortcuts run "<shortcut>" --input-path <file>`
+  via `create_subprocess_exec` (no shell, argv only). Default shortcut name is
+  `Mac MCP Send Message`, with automatic backward-compatible fallback to `ZOS Send Message`
+  when no explicit `shortcut_name` is configured.
 - Fallback / group-chat backend (`applescript`): passes recipient and text strictly as
   `osascript` argv items (`on run argv`), never interpolated into script source.
 - Never logs message text or recipients.
@@ -21,7 +23,7 @@ import time
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
-from zos_mac.chatdb import ChatStore, SendTarget
+from mac_mcp.chatdb import ChatStore, SendTarget
 
 MAX_SEND_CHARS = 4000
 DEFAULT_CONFIRM_TIMEOUT_S = 5.0
@@ -32,7 +34,9 @@ SHORTCUTS_LIST_TIMEOUT_S = 10.0
 SHORTCUTS_CACHE_TTL_S = 60.0
 
 SHORTCUTS_BIN = "/usr/bin/shortcuts"
-SHORTCUT_NAME = "ZOS Send Message"
+DEFAULT_SHORTCUT_NAME = "Mac MCP Send Message"
+LEGACY_SHORTCUT_NAME = "ZOS Send Message"
+SHORTCUT_NAME = DEFAULT_SHORTCUT_NAME
 VALID_SEND_BACKENDS = ("auto", "shortcuts", "applescript")
 
 SubprocessRunner = Callable[[Sequence[str]], Awaitable[tuple[int, str, str]]]
@@ -92,7 +96,7 @@ def build_shortcuts_list_argv() -> list[str]:
     return [SHORTCUTS_BIN, "list"]
 
 
-def build_shortcuts_run_argv(input_path: str, *, shortcut_name: str = SHORTCUT_NAME) -> list[str]:
+def build_shortcuts_run_argv(input_path: str, *, shortcut_name: str = DEFAULT_SHORTCUT_NAME) -> list[str]:
     return [SHORTCUTS_BIN, "run", shortcut_name, "--input-path", input_path]
 
 
@@ -135,27 +139,27 @@ async def run_shortcuts(argv: Sequence[str]) -> tuple[int, str, str]:
     return await _run_subprocess(argv, timeout_s=timeout_s, label="shortcuts")
 
 
-def automation_hint() -> str:
+def automation_hint(shortcut_name: str = DEFAULT_SHORTCUT_NAME) -> str:
     return (
         "macOS blocked sending (Automation permission). Allow it in System Settings -> "
         "Privacy & Security -> Automation: enable 'Messages' for "
-        f"{os.path.realpath(sys.executable)}, or install the '{SHORTCUT_NAME}' Shortcut "
-        "(see devices/mac/README.md)."
+        f"{os.path.realpath(sys.executable)}, or install the '{shortcut_name}' Shortcut "
+        "(see mac-mcp/README.md)."
     )
 
 
 def osascript_timeout_hint() -> str:
     return (
         "osascript timed out: macOS is likely waiting on the Automation -> Messages prompt "
-        "on the Mac; consider the Shortcuts backend (see devices/mac/README.md)."
+        "on the Mac; consider the Shortcuts backend (see mac-mcp/README.md)."
     )
 
 
-def shortcut_not_installed_hint(shortcut_name: str = SHORTCUT_NAME) -> str:
+def shortcut_not_installed_hint(shortcut_name: str = DEFAULT_SHORTCUT_NAME) -> str:
     return (
         f"Shortcut '{shortcut_name}' is not installed on this Mac. "
-        f"Import devices/mac/shortcuts/{shortcut_name}.shortcut (or build it manually) — "
-        "see devices/mac/README.md for setup instructions."
+        f"Import mac-mcp/shortcuts/{DEFAULT_SHORTCUT_NAME}.shortcut (or build it manually) — "
+        "see mac-mcp/README.md for setup instructions."
     )
 
 
@@ -197,7 +201,7 @@ class MessageSender:
         confirm_timeout_s: float = DEFAULT_CONFIRM_TIMEOUT_S,
         poll_interval_s: float = DEFAULT_POLL_INTERVAL_S,
         shortcuts_cache_ttl_s: float = SHORTCUTS_CACHE_TTL_S,
-        shortcut_name: str = SHORTCUT_NAME,
+        shortcut_name: str | None = None,
     ) -> None:
         self.store = store
         self.send_backend = validate_send_backend(send_backend)
@@ -206,27 +210,43 @@ class MessageSender:
         self.confirm_timeout_s = confirm_timeout_s
         self.poll_interval_s = poll_interval_s
         self.shortcuts_cache_ttl_s = shortcuts_cache_ttl_s
-        self.shortcut_name = shortcut_name
-        self._shortcut_cache: tuple[float, bool] | None = None
+        explicit = (shortcut_name or "").strip()
+        if explicit:
+            self.shortcut_name = explicit
+            self._shortcut_candidates: tuple[str, ...] = (explicit,)
+        else:
+            self.shortcut_name = DEFAULT_SHORTCUT_NAME
+            self._shortcut_candidates = (DEFAULT_SHORTCUT_NAME, LEGACY_SHORTCUT_NAME)
+        self._shortcut_cache: tuple[float, str | None] | None = None
 
     def clear_shortcut_cache(self) -> None:
         self._shortcut_cache = None
 
-    async def has_shortcut(self) -> bool:
-        """Return True if `self.shortcut_name` appears in `shortcuts list` (briefly cached)."""
+    async def resolve_installed_shortcut(self) -> str | None:
+        """Return the matching installed Shortcut name (briefly cached), or None."""
         now = time.monotonic()
         if self._shortcut_cache is not None:
-            checked_at, present = self._shortcut_cache
+            checked_at, matched = self._shortcut_cache
             if (now - checked_at) < self.shortcuts_cache_ttl_s:
-                return present
+                return matched
 
         rc, out, _err = await self.shortcuts_runner(build_shortcuts_list_argv())
-        present = rc == 0 and any(line.strip() == self.shortcut_name for line in out.splitlines())
-        self._shortcut_cache = (time.monotonic(), present)
-        return present
+        matched: str | None = None
+        if rc == 0:
+            installed = {line.strip() for line in out.splitlines() if line.strip()}
+            for candidate in self._shortcut_candidates:
+                if candidate in installed:
+                    matched = candidate
+                    break
+        self._shortcut_cache = (time.monotonic(), matched)
+        return matched
 
-    async def _send_via_shortcuts(self, handle: str, text: str) -> None:
-        fd, tmp_path = tempfile.mkstemp(prefix="zos-send-", suffix=".json")
+    async def has_shortcut(self) -> bool:
+        """Return True if a configured Shortcut appears in `shortcuts list` (briefly cached)."""
+        return (await self.resolve_installed_shortcut()) is not None
+
+    async def _send_via_shortcuts(self, handle: str, text: str, *, active_shortcut: str) -> None:
+        fd, tmp_path = tempfile.mkstemp(prefix="mac-mcp-send-", suffix=".json")
         try:
             os.fchmod(fd, 0o600)
             payload = json.dumps({"to": handle, "text": text}, ensure_ascii=False).encode("utf-8")
@@ -234,7 +254,7 @@ class MessageSender:
                 f.write(payload)
             fd = -1  # closed by fdopen
 
-            argv = build_shortcuts_run_argv(tmp_path, shortcut_name=self.shortcut_name)
+            argv = build_shortcuts_run_argv(tmp_path, shortcut_name=active_shortcut)
             rc, _out, err = await self.shortcuts_runner(argv)
         finally:
             if fd >= 0:
@@ -247,20 +267,20 @@ class MessageSender:
             return
         if rc == 124 or "timed out" in err.lower():
             raise RuntimeError(
-                f"Shortcuts timed out running '{self.shortcut_name}'; check whether macOS is "
+                f"Shortcuts timed out running '{active_shortcut}'; check whether macOS is "
                 "waiting on a Shortcuts 'Allow / Always Allow' privacy prompt on the Mac."
             )
         lowered = err.lower()
         if any(marker in lowered for marker in _SHORTCUT_MISSING_MARKERS):
             self.clear_shortcut_cache()
-            raise RuntimeError(shortcut_not_installed_hint(self.shortcut_name))
+            raise RuntimeError(shortcut_not_installed_hint(active_shortcut))
         summary = _sanitize_stderr(err, redact=(handle, text)) or f"exit {rc}"
         if any(marker in lowered for marker in _SHORTCUT_PRIVACY_MARKERS):
             raise PermissionError(
-                f"Shortcuts denied sending via '{self.shortcut_name}' ({summary}). "
+                f"Shortcuts denied sending via '{active_shortcut}' ({summary}). "
                 "Allow Messages access for the Shortcut (choose Always Allow when prompted)."
             )
-        raise RuntimeError(f"Shortcuts failed to send via '{self.shortcut_name}' (exit {rc}): {summary}")
+        raise RuntimeError(f"Shortcuts failed to send via '{active_shortcut}' (exit {rc}): {summary}")
 
     async def _send_via_applescript(self, target: SendTarget, text: str) -> str | None:
         services = ["chat"] if target.kind == "chat" else ["iMessage", "SMS"]
@@ -277,7 +297,7 @@ class MessageSender:
             if rc == 124 or "timed out" in lowered:
                 raise RuntimeError(osascript_timeout_hint())
             if any(marker in lowered for marker in _TCC_MARKERS):
-                raise PermissionError(automation_hint())
+                raise PermissionError(automation_hint(self.shortcut_name))
             summary = _sanitize_stderr(err, redact=(target.value, text)) or f"osascript exit {rc}"
             errors.append(f"{service}: {summary}")
         raise RuntimeError("Messages.app failed to send. " + " | ".join(errors))
@@ -306,18 +326,20 @@ class MessageSender:
             used_backend = "applescript"
             used_service = await self._send_via_applescript(target, text_s)
         elif self.send_backend == "shortcuts":
-            if not await self.has_shortcut():
+            active = await self.resolve_installed_shortcut()
+            if active is None:
                 raise RuntimeError(shortcut_not_installed_hint(self.shortcut_name))
             used_backend = "shortcuts"
-            await self._send_via_shortcuts(target.value, text_s)
+            await self._send_via_shortcuts(target.value, text_s, active_shortcut=active)
         elif self.send_backend == "applescript":
             used_backend = "applescript"
             used_service = await self._send_via_applescript(target, text_s)
         else:
-            # auto: prefer Shortcuts when "ZOS Send Message" is installed, else AppleScript
-            if await self.has_shortcut():
+            # auto: prefer Shortcuts when installed, else AppleScript
+            active = await self.resolve_installed_shortcut()
+            if active is not None:
                 used_backend = "shortcuts"
-                await self._send_via_shortcuts(target.value, text_s)
+                await self._send_via_shortcuts(target.value, text_s, active_shortcut=active)
             else:
                 used_backend = "applescript"
                 used_service = await self._send_via_applescript(target, text_s)

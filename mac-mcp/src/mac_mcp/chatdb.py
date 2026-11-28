@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from zos_mac.contacts import (
+from mac_mcp.contacts import (
     Contact,
     ContactsIndex,
     looks_like_phone,
@@ -22,7 +22,7 @@ from zos_mac.contacts import (
     normalize_handle,
     normalize_phone,
 )
-from zos_mac.typedstream import decode_attributed_body
+from mac_mcp.typedstream import decode_attributed_body
 
 APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=UTC)
 MAX_THREADS_LIMIT = 100

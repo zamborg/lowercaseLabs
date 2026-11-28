@@ -1,21 +1,39 @@
-"""Persistent local tmux shell runner (`tmux -L zos`) for `mac_shell_run`."""
+"""Persistent local tmux shell runner (`tmux -L mac-mcp`) for `shell_run`."""
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
 import os
+import shutil
 import time
 import uuid
 from pathlib import Path
 from typing import Any
 
+DEFAULT_TMUX_SOCKET = "mac-mcp"
+DEFAULT_TMUX_SESSION = "mac-mcp"
+DEFAULT_TEMP_ROOT = Path("/tmp/mac-mcp")
 DEFAULT_TIMEOUT_S = 30
 MAX_TIMEOUT_S = 300
 MAX_OUTPUT_BYTES = 32 * 1024  # 32 KB head + tail cap
 IDLE_SHELL_COMMANDS = frozenset(
     {"zsh", "bash", "sh", "fish", "dash", "ksh", "-zsh", "-bash", "-sh", "-fish"}
 )
+_COMMON_TMUX_PATHS = ("/opt/homebrew/bin/tmux", "/usr/local/bin/tmux")
+
+
+def resolve_tmux_bin(explicit: str | None = None) -> str:
+    """Resolve an absolute tmux binary path (falls back to Homebrew paths when launchd PATH is minimal)."""
+    if explicit and explicit.strip():
+        return explicit.strip()
+    found = shutil.which("tmux")
+    if found:
+        return found
+    for candidate in _COMMON_TMUX_PATHS:
+        if os.access(candidate, os.X_OK):
+            return candidate
+    return "tmux"
 
 
 def cap_output_bytes(raw: bytes, *, max_bytes: int = MAX_OUTPUT_BYTES) -> tuple[str, bool]:
@@ -30,18 +48,23 @@ def cap_output_bytes(raw: bytes, *, max_bytes: int = MAX_OUTPUT_BYTES) -> tuple[
 
 
 class TmuxShellRunner:
-    """Runs commands sequentially in a dedicated `tmux -L <socket>` persistent shell pane."""
+    """Runs commands sequentially in a dedicated `tmux -L <socket>` persistent shell pane.
+
+    Lazily creates the tmux server and session on first use using `-f /dev/null` and `/bin/zsh -f`.
+    """
 
     def __init__(
         self,
         *,
-        socket_name: str = "zos",
-        session_name: str = "zos",
+        socket_name: str = DEFAULT_TMUX_SOCKET,
+        session_name: str = DEFAULT_TMUX_SESSION,
+        tmux_bin: str | None = None,
         temp_root: Path | None = None,
     ) -> None:
         self.socket_name = socket_name
         self.session_name = session_name
-        self.temp_root = temp_root or Path("/tmp/zos")
+        self.tmux_bin = resolve_tmux_bin(tmux_bin)
+        self.temp_root = temp_root or DEFAULT_TEMP_ROOT
         self._lock = asyncio.Lock()
 
     @property
@@ -49,14 +72,20 @@ class TmuxShellRunner:
         return f"{self.session_name}:0.0"
 
     async def _tmux(self, *args: str) -> tuple[int, str, str]:
-        proc = await asyncio.create_subprocess_exec(
-            "tmux",
-            "-L",
-            self.socket_name,
-            *args,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                self.tmux_bin,
+                "-L",
+                self.socket_name,
+                *args,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except FileNotFoundError as exc:
+            raise RuntimeError(
+                f"tmux executable not found ({self.tmux_bin}). Install tmux (e.g. `brew install tmux`) "
+                "or pass `--tmux-bin /path/to/tmux`."
+            ) from exc
         stdout_b, stderr_b = await proc.communicate()
         return (
             proc.returncode or 0,
@@ -69,10 +98,12 @@ class TmuxShellRunner:
         return rc == 0
 
     async def _ensure_session(self) -> bool:
-        """Ensure the dedicated tmux session exists. Returns True if newly created."""
+        """Ensure the dedicated tmux session exists (lazy start). Returns True if newly created."""
         if await self._has_session():
             return False
         rc, _, stderr = await self._tmux(
+            "-f",
+            "/dev/null",
             "new-session",
             "-d",
             "-s",
@@ -137,7 +168,6 @@ class TmuxShellRunner:
                             "Wait for it to finish or call with reset=true to send Ctrl-C."
                         ),
                     }
-                # Send Ctrl-C and wait up to 3s for shell to return
                 await self._tmux("send-keys", "-t", self.target_pane, "C-c")
                 deadline_reset = time.monotonic() + 3.0
                 while time.monotonic() < deadline_reset:
@@ -173,8 +203,6 @@ class TmuxShellRunner:
             with contextlib.suppress(OSError):
                 os.chmod(sh_path, 0o600)
 
-            # Only send a fixed safe `source` invocation — avoids quoting, multiline, and `!` hazards
-            # while keeping cwd and exported env vars persistent in the shell pane.
             invocation = f"source {sh_path} >{out_path} 2>&1; echo $? >{rc_path}"
             rc_send, _, stderr_send = await self._tmux(
                 "send-keys", "-t", self.target_pane, "-l", invocation
@@ -219,8 +247,6 @@ class TmuxShellRunner:
                 }
 
             if exit_code is None:
-                # Timed out: leave temp files intact while background process may still finish;
-                # _prune_stale_temp_files reaps old files automatically.
                 return {
                     "ok": False,
                     "error_code": "TIMEOUT",

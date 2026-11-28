@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.lowercaselabs.mac-mcp</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{INSTALL_DIR}}/venv/bin/zos-device</string>
+    <string>--config</string>
+    <string>{{INSTALL_DIR}}/zos-device.toml</string>
+    <string>--</string>
+    <string>{{INSTALL_DIR}}/venv/bin/python</string>
+    <string>-m</string>
+    <string>mac_mcp</string>
+    <string>--config</string>
+    <string>{{INSTALL_DIR}}/zos-device.toml</string>
+    <string>--tmux-bin</string>
+    <string>{{TMUX_BIN}}</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>{{TMUX_DIR}}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>5</integer>
+  <key>StandardOutPath</key>
+  <string>{{LOG_DIR}}/mac-mcp.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>{{LOG_DIR}}/mac-mcp.err.log</string>
+</dict>
+</plist>

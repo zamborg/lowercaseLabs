@@ -6,8 +6,8 @@ import os
 import sqlite3
 from pathlib import Path
 
-from zos_mac.contacts import ContactsIndex, normalize_email, normalize_phone
-from zos_mac.messages import MessagesIndex
+from mac_mcp.contacts import ContactsIndex, normalize_email, normalize_phone
+from mac_mcp.messages import MessagesIndex
 
 
 def _create_fixture_abcddb(path: Path, contacts: list[tuple[int, str | None, str | None, str | None, list[str], list[str]]]) -> None:

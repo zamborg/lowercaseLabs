@@ -7,9 +7,9 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from zos_mac.chatdb import APPLE_EPOCH, apple_timestamp_to_iso, open_chat_db_ro
-from zos_mac.contacts import ContactsIndex
-from zos_mac.typedstream import decode_attributed_body
+from mac_mcp.chatdb import APPLE_EPOCH, apple_timestamp_to_iso, open_chat_db_ro
+from mac_mcp.contacts import ContactsIndex
+from mac_mcp.typedstream import decode_attributed_body
 
 __all__ = ["APPLE_EPOCH", "MessagesIndex", "apple_timestamp_to_iso"]
 

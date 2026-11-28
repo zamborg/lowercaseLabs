@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from conftest import JARED_ID, MacFixture
-from zos_mac.chatdb import ChatStore
-from zos_mac.messages import MessagesIndex
+from mac_mcp.chatdb import ChatStore
+from mac_mcp.messages import MessagesIndex
 
 
 def _store(fx: MacFixture) -> ChatStore:

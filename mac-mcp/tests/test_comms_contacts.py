@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from conftest import JARED_ID, MacFixture
-from zos_mac.contacts import clean_label
+from mac_mcp.contacts import clean_label
 
 
 def test_clean_label() -> None:
