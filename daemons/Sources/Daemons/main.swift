@@ -1,4 +1,5 @@
 import AppKit
+import DaemonsCore
 
 private final class ActionItem: NSMenuItem {
     private let handler: () -> Void
@@ -134,14 +135,17 @@ private final class MenuController: NSObject, NSApplicationDelegate, NSMenuDeleg
         let submenu = NSMenu()
         if let pid = row.pid { submenu.addItem(label("PID \(pid)")) }
         if let problem = row.problem { submenu.addItem(label(problem)) }
-        if row.startAtLogin != nil && row.pid == nil {
+        if row.canStart {
             submenu.addItem(ActionItem("Start") { self.perform { try self.services.start(id: row.id) } })
         }
-        if row.startAtLogin != nil && row.pid != nil {
+        if row.canRestart {
             submenu.addItem(ActionItem("Restart") { self.perform { try self.services.restart(id: row.id) } })
         }
-        if row.loaded {
+        if row.canStop {
             submenu.addItem(ActionItem("Stop") { self.perform { try self.services.stop(id: row.id) } })
+            if row.isExternal {
+                submenu.addItem(label("Stop unloads until the next login or Start"))
+            }
         }
         if let startAtLogin = row.startAtLogin {
             let toggle = ActionItem("Start at Login") {
@@ -149,17 +153,27 @@ private final class MenuController: NSObject, NSApplicationDelegate, NSMenuDeleg
             }
             toggle.state = startAtLogin ? .on : .off
             submenu.addItem(toggle)
+        } else if let loginLabel = row.loginStatusLabel {
+            submenu.addItem(label(loginLabel))
         }
         if let url = row.definitionURL {
             submenu.addItem(ActionItem("Reveal Definition in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([url])
             })
         }
+        if let plistURL = row.plistURL {
+            submenu.addItem(ActionItem("Reveal LaunchAgent Plist") {
+                NSWorkspace.shared.activateFileViewerSelecting([plistURL])
+            })
+        }
         submenu.addItem(ActionItem("Show Logs in Finder") {
-            let urls = ["out", "err"].map { self.services.logURL(id: row.id, stream: $0) }
-                .filter { FileManager.default.fileExists(atPath: $0.path) }
+            let urls = row.logURLs.filter { FileManager.default.fileExists(atPath: $0.path) }
             if urls.isEmpty {
-                self.alert("There are no logs for \(row.name) yet.")
+                if row.isExternal && row.logURLs.isEmpty {
+                    self.alert("No log paths are configured in the LaunchAgent plist for \(row.name).")
+                } else {
+                    self.alert("There are no logs for \(row.name) yet.")
+                }
             } else {
                 NSWorkspace.shared.activateFileViewerSelecting(urls)
             }
