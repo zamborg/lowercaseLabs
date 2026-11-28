@@ -126,6 +126,17 @@ jobs:
           uv run ruff check
           uv run pytest
 
+      - name: Apps module — lint, test and verify Chromium sandbox
+        working-directory: zos/modules/apps
+        env:
+          TEST_DATABASE_URL: postgresql://zos:zos@127.0.0.1:55432/zos_test
+          APPS_REQUIRE_CHROMIUM: "1"
+        run: |
+          uv sync --frozen
+          uv run playwright install --with-deps chromium
+          uv run ruff check
+          uv run pytest
+
       - name: Web device — lint and test
         working-directory: zos/devices/web
         run: |

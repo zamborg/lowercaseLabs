@@ -40,6 +40,9 @@ jobs:
           - name: zos-excalidraw
             context: zos/modules/excalidraw
             dockerfile: zos/modules/excalidraw/Dockerfile
+          - name: zos-apps
+            context: zos/modules/apps
+            dockerfile: zos/modules/apps/Dockerfile
 
     steps:
       - name: Checkout repository
