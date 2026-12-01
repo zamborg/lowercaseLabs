@@ -1,5 +1,0 @@
-{
-  "name": "Example Service",
-  "command": ["/bin/sh", "-c", "echo 'Example Service started'; exec /bin/sleep 3600"],
-  "startAtLogin": false
-}
