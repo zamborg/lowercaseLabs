@@ -6,13 +6,14 @@ import Speech
 /// only replacement for the mic. Skips explicitly mean no successful ASR evidence.
 final class DictationRecognitionTests: XCTestCase {
     @MainActor func testOnDeviceShort() async throws { try await run("short", server: false) }
+    @MainActor func testOnDeviceShortImmediate() async throws { try await run("short", server: false, pace: .immediate) }
     @MainActor func testOnDevicePause() async throws { try await run("pause", server: false) }
     @MainActor func testOnDeviceLong() async throws { try await run("long", server: false) }
     @MainActor func testServerSubstitutionShort() async throws { try await run("short", server: true) }
     @MainActor func testServerSubstitutionPause() async throws { try await run("pause", server: true) }
     @MainActor func testServerSubstitutionLong() async throws { try await run("long", server: true) }
 
-    @MainActor private func run(_ fixture: String, server: Bool) async throws {
+    @MainActor private func run(_ fixture: String, server: Bool, pace: FixtureDictationSource.Pace = .realtime) async throws {
         #if !targetEnvironment(simulator)
         if server { throw XCTSkip("Server substitution is only authorized on simulator synthetic fixtures; not a pass") }
         #endif
@@ -33,7 +34,7 @@ final class DictationRecognitionTests: XCTestCase {
             guard let selected else { throw XCTSkip("Simulator insists on broken local assets for every English locale; server route not verified") }
             locale = selected
         }
-        let controller = DictationController(audioSource: FixtureDictationSource(url: url, pace: .realtime), locale: locale)
+        let controller = DictationController(audioSource: FixtureDictationSource(url: url, pace: pace), locale: locale)
         controller.allowServerRecognitionForTesting = server
         var text = ""
         var updates = 0
@@ -51,7 +52,7 @@ final class DictationRecognitionTests: XCTestCase {
         print("DICTATION_ASR fixture=\(fixture) recognizer=\(controller.recognizerUsed ?? "none") updates=\(updates) hint=\(controller.hintMessage ?? "none") text=\(text)")
         XCTAssertNil(controller.hintMessage)
         XCTAssertTrue(text.lowercased().contains("grateful"), "Must recognize fixture words")
-        XCTAssertTrue(streamedBeforeEnd, "Words must appear while audio is still streaming")
+        if pace == .realtime { XCTAssertTrue(streamedBeforeEnd, "Words must appear while audio is still streaming") }
         if fixture != "short" { XCTAssertTrue(text.lowercased().contains("outside"), "Second sentence after pause must survive") }
         if fixture == "long" {
             XCTAssertGreaterThan(text.split(whereSeparator: \.isWhitespace).count, 100, "Must continue across the 60-second boundary")
