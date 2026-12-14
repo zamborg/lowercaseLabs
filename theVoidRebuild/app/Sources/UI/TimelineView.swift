@@ -356,8 +356,8 @@ struct TimelineView: View {
                 .padding(.leading, 20)
                 .padding(.trailing, trailingInset)
                 .padding(.top, 8)
+                .padding(.bottom, 114)
             }
-            .contentMargins(.bottom, 114, for: .scrollContent)
             .scrollIndicators(.hidden)
             .defaultScrollAnchor(.bottom)
             .scrollPosition($youScrollPosition)
@@ -369,8 +369,8 @@ struct TimelineView: View {
                 }
             }
             .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
-                let scrollable = max(0, geo.contentSize.height - geo.containerSize.height + geo.contentInsets.top + geo.contentInsets.bottom)
-                let progress = scrollable > 0 ? max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / scrollable)) : 1
+                let scrollable = max(0, geo.contentSize.height - geo.containerSize.height)
+                let progress = scrollable > 24 ? max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / scrollable)) : 1
                 let restingBottomOffset = max(
                     -geo.contentInsets.top,
                     geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
@@ -422,8 +422,8 @@ struct TimelineView: View {
             .padding(.leading, 20)
             .padding(.trailing, trailingInset)
             .padding(.top, 8)
+            .padding(.bottom, 114)
         }
-        .contentMargins(.bottom, 114, for: .scrollContent)
         .scrollIndicators(.hidden)
         .defaultScrollAnchor(.bottom)
         .scrollPosition($friendsScrollPosition)
@@ -438,8 +438,8 @@ struct TimelineView: View {
             }
         }
         .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
-            let scrollable = max(0, geo.contentSize.height - geo.containerSize.height + geo.contentInsets.top + geo.contentInsets.bottom)
-            let progress = scrollable > 0 ? max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / scrollable)) : 1
+            let scrollable = max(0, geo.contentSize.height - geo.containerSize.height)
+            let progress = scrollable > 24 ? max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / scrollable)) : 1
             let restingBottomOffset = max(
                 -geo.contentInsets.top,
                 geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
