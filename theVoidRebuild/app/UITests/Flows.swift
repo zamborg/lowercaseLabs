@@ -385,6 +385,50 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    /// Regression test: selecting many feeling chips across quadrants must keep the Share toggle
+    /// and Save button pinned cleanly above the bottom safe area (never pushed off screen).
+    func testTagManyPickedChipsKeepSaveOnScreen() {
+        let app = launch(args: ["-inMemory", "-noClassifier"])
+        let done = app.buttons["input.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+
+        let pad = app.otherElements["tag.pad"]
+        XCTAssertTrue(pad.waitForExistence(timeout: 5))
+
+        let corners: [CGVector] = [
+            CGVector(dx: 0.15, dy: 0.15),
+            CGVector(dx: 0.85, dy: 0.15),
+            CGVector(dx: 0.15, dy: 0.85),
+        ]
+
+        for corner in corners {
+            pad.coordinate(withNormalizedOffset: corner).tap()
+            let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tag.word.'"))
+            var pickedHere = 0
+            for idx in 0..<chips.count where pickedHere < 3 {
+                let chip = chips.element(boundBy: idx)
+                if chip.exists && chip.isHittable && !chip.isSelected {
+                    chip.tap()
+                    pickedHere += 1
+                }
+            }
+        }
+        // Move to fourth quadrant so 5 more unpicked nearest chips join the 9 picked extras (14 total).
+        pad.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.85)).tap()
+
+        let save = app.buttons["tag.save"]
+        XCTAssertTrue(save.exists, "Save button missing after selecting many feeling chips")
+        XCTAssertTrue(save.isHittable, "Save button pushed off screen or un-hittable (\(save.frame))")
+        XCTAssertLessThanOrEqual(
+            save.frame.maxY,
+            app.frame.maxY - 34,
+            "Save button (\(save.frame)) clipped into bottom safe area / offscreen (\(app.frame))"
+        )
+        save.tap()
+        XCTAssertTrue(app.scrollViews["timeline.scroll"].waitForExistence(timeout: 5))
+    }
+
     /// Regression test: -openTimeline with 2,000 seeded dots has the newest seeded dot visible
     /// and hittable at launch in BOTH Rows and Time-of-day views (never blank), and stays on
     /// timeline.scroll for 5s without bouncing back to input.
