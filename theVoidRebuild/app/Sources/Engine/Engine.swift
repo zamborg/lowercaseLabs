@@ -32,8 +32,14 @@ final class Engine {
     private(set) var friendDots: [FriendDot] = []
 
     init() {
-        // TODO(Sol): CloudKit private DB config, launch-arg seeding (-seed N, -seedFriends, -inMemory).
-        container = try! ModelContainer(for: CheckIn.self)
+        let options = EngineLaunchOptions(arguments: ProcessInfo.processInfo.arguments)
+        container = EngineStore.make(inMemory: options.inMemory)
+        if let count = options.seedCount {
+            try? EngineFixtures.seed(count: count, into: container.mainContext)
+        }
+        if options.seedFriends {
+            (friends, friendDots) = EngineFixtures.friends()
+        }
     }
 
     /// Call after a check-in is inserted or edited (text, tag or isShared changed).
