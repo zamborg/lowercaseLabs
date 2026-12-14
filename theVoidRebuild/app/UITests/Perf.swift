@@ -56,7 +56,7 @@ import XCTest
 
     private func scroll(mode: String) throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-inMemory", "-seed", "2000", "-noClassifier", "-openTimeline"]
+        app.launchArguments = ["-inMemory", "-seed", "2000", "-noClassifier", "-openTimeline", "-measureScroll"]
         app.launch()
         let toggle = app.buttons["timeline.mode"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 8))
@@ -72,9 +72,12 @@ import XCTest
         screenshot(app, name: "perf-timeline-\(mode)-2000")
         let options = XCTMeasureOptions()
         options.iterationCount = 5
+        options.invocationOptions = .manuallyStop
         measure(metrics: [XCTOSSignpostMetric.scrollDecelerationMetric, XCTOSSignpostMetric.scrollingAndDecelerationMetric, XCTHitchMetric(application: app)], options: options) {
             scroll.swipeDown(velocity: .fast)
             scroll.swipeDown(velocity: .fast)
+            stopMeasuring()
+            // Reset outside measurement, matching Apple's XCTHitchMetric example.
             scroll.swipeUp(velocity: .fast)
         }
         evidence("SCROLL_EVIDENCE mode=\(mode) checkins=2000 cross-quadrant-gradients=800; native scroll/deceleration metrics attached; simulator substitutes display/GPU hardware")

@@ -101,6 +101,8 @@ These happened. Don't repeat them.
 - **A failed build ran a stale binary.** `validate.sh` kept going after `xcodebuild` failed and reported results from the old build. → *A verification script must stop when its build fails.*
 - **The first upload was rejected for device family.** The target built for iPhone and iPad while declaring portrait only, and App Store Connect refuses that. `--archive-only` can't catch it. → *Check `UIDeviceFamily` in the archive, and expect a first upload to surface things the archive doesn't.*
 
+- **A completion raced its cleanup.** The classifier resumed its caller before clearing the busy flag; changing queue QoS exposed silent drops in sequential requests. → *Release worker ownership before resuming a continuation, and record why an optional result was nil.*
+
 When something new goes wrong, add it here in one line: what happened, and the rule it teaches.
 
 ## Milestones

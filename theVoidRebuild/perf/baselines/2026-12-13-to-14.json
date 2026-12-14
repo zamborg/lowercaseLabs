@@ -1,0 +1,1090 @@
+{
+  "classifierQualityEvidence": "CLASSIFIER_EVIDENCE iPhone 17 Pro simulator iOS 26.5; CPU only; cold_ms=471.185375; correct=34/40; suggestions=40/40; p50_ms=28.343125; p95_ms=30.402291; max_ms=34.283416; reasons=[\"suggested\": 40]; misses=[\"I\\'m panicking about tomorrow\\'s exam.: PadPoint(pleasantness: 0.5013610568136351, energy: 0.591349858048658)\", \"I feel relieved that the surgery went well.: PadPoint(pleasantness: 0.5376431361606477, energy: 0.11574461107480553)\", \"I\\'m relaxed and at ease this evening.: PadPoint(pleasantness: 0.6651204030254733, energy: 0.35610200669440795)\", \"I feel peaceful curled up with a book.: PadPoint(pleasantness: 0.4999548858800057, energy: 0.24189541606669054)\", \"I\\'m feeling calm after a slow walk.: PadPoint(pleasantness: 0.4880076039550542, energy: 0.08999490707752711)\", \"I\\'m relieved that I don\\'t have to worry anymore.: PadPoint(pleasantness: 0.48161082310424547, energy: 0.026428901475648102)\"]",
+  "controlSourceSHA256": "484a430f1b7d9538d10cab515ebdcd4aa4bf5d2c700e8aca176f89e8f146b15f",
+  "definition": "kernel process start to first responder + keyboardDidShow; cold means first launch after simulator reboot; warm median of five; XCUI drops its native warm-up iteration",
+  "gate": {
+    "launch400ms": "FAIL",
+    "nativeHitchTelemetry": "not exported",
+    "physicalA16": "not verified",
+    "zeroLateCallbackPacing": "FAIL"
+  },
+  "nativeLaunchMetrics": [
+    {
+      "testIdentifier": "PerfTests/testLaunchToType()",
+      "testIdentifierURL": "test://com.apple.xcode/TheVoid/TheVoidUITests/PerfTests/testLaunchToType",
+      "testRuns": [
+        {
+          "device": {
+            "deviceId": "DC0B3166-972B-47FE-ABD5-8A7B047F5D52",
+            "deviceName": "Void Sol"
+          },
+          "metrics": [
+            {
+              "baselineAverage": 0,
+              "baselineName": "",
+              "displayName": "Duration (LaunchToInputReady)",
+              "identifier": "com.apple.dt.XCTMetric_OSSignpost-LaunchToInputReady.duration",
+              "maxPercentRegression": 10,
+              "maxPercentRelativeStandardDeviation": 10,
+              "maxRegression": 0,
+              "maxStandardDeviation": 10,
+              "measurements": [
+                1.3746678330000002,
+                1.349051417,
+                1.388106042,
+                1.33960925,
+                1.335999834
+              ],
+              "polarity": "prefers smaller",
+              "unitOfMeasurement": "s"
+            },
+            {
+              "baselineAverage": 0,
+              "baselineName": "",
+              "displayName": "Duration (ApplicationFirstFramePresentationResponsive)",
+              "identifier": "com.apple.dt.XCTMetric_ApplicationLaunch-ApplicationFirstFramePresentationResponsive.duration",
+              "maxPercentRegression": 10,
+              "maxPercentRelativeStandardDeviation": 10,
+              "maxRegression": 0,
+              "maxStandardDeviation": 10,
+              "measurements": [
+                1.5647985830000002,
+                1.5257716250000002,
+                1.5452062500000001,
+                1.5031393750000002,
+                1.487050208
+              ],
+              "polarity": "prefers smaller",
+              "unitOfMeasurement": "s"
+            }
+          ],
+          "testPlanConfiguration": {
+            "configurationId": "1",
+            "configurationName": "Test Scheme Action"
+          }
+        }
+      ]
+    }
+  ],
+  "nativeScrollAndClassifierMetrics": [
+    {
+      "testIdentifier": "PerfTests/testClassifierLatencyThroughTagScreen()",
+      "testIdentifierURL": "test://com.apple.xcode/TheVoid/TheVoidUITests/PerfTests/testClassifierLatencyThroughTagScreen",
+      "testRuns": [
+        {
+          "device": {
+            "deviceId": "DC0B3166-972B-47FE-ABD5-8A7B047F5D52",
+            "deviceName": "Void Sol"
+          },
+          "metrics": [
+            {
+              "baselineAverage": 0,
+              "baselineName": "",
+              "displayName": "Duration (ClassifyCheckIn)",
+              "identifier": "com.apple.dt.XCTMetric_OSSignpost-ClassifyCheckIn.duration",
+              "maxPercentRegression": 10,
+              "maxPercentRelativeStandardDeviation": 10,
+              "maxRegression": 0,
+              "maxStandardDeviation": 10,
+              "measurements": [
+                0.031043625000000002,
+                0.035625333,
+                0.033696541,
+                0.032791,
+                0.031758917000000005
+              ],
+              "polarity": "prefers smaller",
+              "unitOfMeasurement": "s"
+            }
+          ],
+          "testPlanConfiguration": {
+            "configurationId": "1",
+            "configurationName": "Test Scheme Action"
+          }
+        }
+      ]
+    },
+    {
+      "testIdentifier": "PerfTests/testScrollRows2000MixedDots()",
+      "testIdentifierURL": "test://com.apple.xcode/TheVoid/TheVoidUITests/PerfTests/testScrollRows2000MixedDots",
+      "testRuns": [
+        {
+          "device": {
+            "deviceId": "DC0B3166-972B-47FE-ABD5-8A7B047F5D52",
+            "deviceName": "Void Sol"
+          },
+          "metrics": [
+            {
+              "baselineAverage": 0,
+              "baselineName": "",
+              "displayName": "Duration (Scroll_Deceleration)",
+              "identifier": "com.apple.dt.XCTMetric_OSSignpost-Scroll_Deceleration.duration",
+              "maxPercentRegression": 10,
+              "maxPercentRelativeStandardDeviation": 10,
+              "maxRegression": 0,
+              "maxStandardDeviation": 10,
+              "measurements": [
+                2.416559125,
+                2.416794791,
+                2.4165148330000004,
+                2.416609542,
+                2.4169627080000002
+              ],
+              "polarity": "prefers smaller",
+              "unitOfMeasurement": "s"
+            },
+            {
+              "baselineAverage": 0,
+              "baselineName": "",
+              "displayName": "Duration (Scroll_DraggingAndDeceleration)",
+              "identifier": "com.apple.dt.XCTMetric_OSSignpost-Scroll_DraggingAndDeceleration.duration",
+              "maxPercentRegression": 10,
+              "maxPercentRelativeStandardDeviation": 10,
+              "maxRegression": 0,
+              "maxStandardDeviation": 10,
+              "measurements": [
+                2.566593291,
+                2.567005459,
+                2.56667375,
+                2.5668265000000003,
+                2.550363625
+              ],
+              "polarity": "prefers smaller",
+              "unitOfMeasurement": "s"
+            }
+          ],
+          "testPlanConfiguration": {
+            "configurationId": "1",
+            "configurationName": "Test Scheme Action"
+          }
+        }
+      ]
+    },
+    {
+      "testIdentifier": "PerfTests/testScrollTimeOfDay2000MixedDots()",
+      "testIdentifierURL": "test://com.apple.xcode/TheVoid/TheVoidUITests/PerfTests/testScrollTimeOfDay2000MixedDots",
+      "testRuns": [
+        {
+          "device": {
+            "deviceId": "DC0B3166-972B-47FE-ABD5-8A7B047F5D52",
+            "deviceName": "Void Sol"
+          },
+          "metrics": [
+            {
+              "baselineAverage": 0,
+              "baselineName": "",
+              "displayName": "Duration (Scroll_Deceleration)",
+              "identifier": "com.apple.dt.XCTMetric_OSSignpost-Scroll_Deceleration.duration",
+              "maxPercentRegression": 10,
+              "maxPercentRelativeStandardDeviation": 10,
+              "maxRegression": 0,
+              "maxStandardDeviation": 10,
+              "measurements": [
+                2.4165469170000002,
+                2.4165495420000003,
+                2.466311,
+                2.416626709,
+                2.416668834
+              ],
+              "polarity": "prefers smaller",
+              "unitOfMeasurement": "s"
+            },
+            {
+              "baselineAverage": 0,
+              "baselineName": "",
+              "displayName": "Duration (Scroll_DraggingAndDeceleration)",
+              "identifier": "com.apple.dt.XCTMetric_OSSignpost-Scroll_DraggingAndDeceleration.duration",
+              "maxPercentRegression": 10,
+              "maxPercentRelativeStandardDeviation": 10,
+              "maxRegression": 0,
+              "maxStandardDeviation": 10,
+              "measurements": [
+                2.566580125,
+                2.566477167,
+                2.599364083,
+                2.5665465000000003,
+                2.533284959
+              ],
+              "polarity": "prefers smaller",
+              "unitOfMeasurement": "s"
+            }
+          ],
+          "testPlanConfiguration": {
+            "configurationId": "1",
+            "configurationName": "Test Scheme Action"
+          }
+        }
+      ]
+    }
+  ],
+  "rig": {
+    "deviceType": "iPhone 17 Pro",
+    "host": "Apple M1 Max",
+    "os": "iOS 26.5",
+    "simulator": "Void Sol"
+  },
+  "scrollPacingProxy": {
+    "rows": {
+      "configuration": "Release",
+      "lateIntervals": 5,
+      "maxIntervalMS": 72.70208327099681,
+      "mode": "rows",
+      "pid": 7382,
+      "source": "CADisplayLink-active-scroll-phase-proxy",
+      "targetMaxMS": 16.66666683740914,
+      "targetMinMS": 16.666666604578495,
+      "thresholdMultiplier": 1.5,
+      "totalIntervals": 2733
+    },
+    "timeOfDay": {
+      "configuration": "Release",
+      "lateIntervals": 9,
+      "maxIntervalMS": 93.96862494759262,
+      "mode": "timeOfDay",
+      "pid": 7750,
+      "source": "CADisplayLink-active-scroll-phase-proxy",
+      "targetMaxMS": 16.66666683740914,
+      "targetMinMS": 16.666666604578495,
+      "thresholdMultiplier": 1.5,
+      "totalIntervals": 2734
+    }
+  },
+  "series": {
+    "debugAppDirect": [
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.body": 299.88718032836914,
+          "engine.init.end": 259.490966796875,
+          "engine.init.start": 231.60314559936523,
+          "focus.request": 406.22711181640625,
+          "frame.firstTick": 704.9551010131836,
+          "input.ready": 1060.4450702667236,
+          "keyboard.didShow": 1060.4300498962402,
+          "keyboard.willShow": 667.4189567565918,
+          "main": 230.13019561767578,
+          "seed.end": 259.4900131225586,
+          "seed.start": 259.4780921936035,
+          "store.open.end": 258.56828689575195,
+          "store.open.start": 231.70709609985352
+        },
+        "pid": 95238,
+        "processStartEpoch": 1797233968.616418,
+        "readyMS": 1060.4450702667236,
+        "run": "cold-after-simulator-reboot",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.body": 278.98693084716797,
+          "engine.init.end": 235.2428436279297,
+          "engine.init.start": 212.98789978027344,
+          "focus.request": 360.36109924316406,
+          "frame.firstTick": 631.1721801757812,
+          "input.ready": 1004.6379566192627,
+          "keyboard.didShow": 1004.6238899230957,
+          "keyboard.willShow": 602.13303565979,
+          "main": 212.39995956420898,
+          "seed.end": 235.24093627929688,
+          "seed.start": 235.23402214050293,
+          "store.open.end": 235.15892028808594,
+          "store.open.start": 213.0131721496582
+        },
+        "pid": 95258,
+        "processStartEpoch": 1797233970.00842,
+        "readyMS": 1004.6379566192627,
+        "run": "warm-1",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.body": 271.15702629089355,
+          "engine.init.end": 233.87694358825684,
+          "engine.init.start": 210.25586128234863,
+          "focus.request": 365.94080924987793,
+          "frame.firstTick": 647.381067276001,
+          "input.ready": 1003.4377574920654,
+          "keyboard.didShow": 1003.4239292144775,
+          "keyboard.willShow": 610.5830669403076,
+          "main": 209.69891548156738,
+          "seed.end": 233.87503623962402,
+          "seed.start": 233.86883735656738,
+          "store.open.end": 233.78396034240723,
+          "store.open.start": 210.2808952331543
+        },
+        "pid": 95272,
+        "processStartEpoch": 1797233971.357309,
+        "readyMS": 1003.4377574920654,
+        "run": "warm-2",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.body": 274.2149829864502,
+          "engine.init.end": 237.38598823547363,
+          "engine.init.start": 211.78197860717773,
+          "focus.request": 366.8551445007324,
+          "frame.firstTick": 667.2840118408203,
+          "input.ready": 1020.2541351318359,
+          "keyboard.didShow": 1020.2388763427734,
+          "keyboard.willShow": 625.7748603820801,
+          "main": 211.1949920654297,
+          "seed.end": 237.38503456115723,
+          "seed.start": 237.37692832946777,
+          "store.open.end": 237.21694946289062,
+          "store.open.start": 211.8079662322998
+        },
+        "pid": 95289,
+        "processStartEpoch": 1797233972.73737,
+        "readyMS": 1020.2541351318359,
+        "run": "warm-3",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.body": 284.7940921783447,
+          "engine.init.end": 246.49310111999512,
+          "engine.init.start": 221.46201133728027,
+          "focus.request": 383.5480213165283,
+          "frame.firstTick": 658.5981845855713,
+          "input.ready": 1056.286096572876,
+          "keyboard.didShow": 1056.2729835510254,
+          "keyboard.willShow": 646.2981700897217,
+          "main": 220.82805633544922,
+          "seed.end": 246.4921474456787,
+          "seed.start": 246.48499488830566,
+          "store.open.end": 246.3982105255127,
+          "store.open.start": 221.49205207824707
+        },
+        "pid": 95302,
+        "processStartEpoch": 1797233974.139756,
+        "readyMS": 1056.286096572876,
+        "run": "warm-4",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.body": 274.6269702911377,
+          "engine.init.end": 239.70389366149902,
+          "engine.init.start": 216.2930965423584,
+          "focus.request": 362.13207244873047,
+          "frame.firstTick": 650.0589847564697,
+          "input.ready": 1001.1000633239746,
+          "keyboard.didShow": 1001.0840892791748,
+          "keyboard.willShow": 607.6462268829346,
+          "main": 215.75188636779785,
+          "seed.end": 239.70293998718262,
+          "seed.start": 239.69602584838867,
+          "store.open.end": 239.62807655334473,
+          "store.open.start": 216.31693840026855
+        },
+        "pid": 95325,
+        "processStartEpoch": 1797233975.571266,
+        "readyMS": 1001.1000633239746,
+        "run": "warm-5",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      }
+    ],
+    "debugAppXCUI": [
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.body": 1085.0257873535156,
+          "engine.init.end": 570.4598426818848,
+          "engine.init.start": 545.6967353820801,
+          "focus.request": 1252.3388862609863,
+          "frame.firstTick": 1591.7177200317383,
+          "input.ready": 1952.1269798278809,
+          "keyboard.didShow": 1952.096939086914,
+          "keyboard.willShow": 1554.6197891235352,
+          "main": 544.4478988647461,
+          "seed.end": 570.4548358917236,
+          "seed.start": 570.4407691955566,
+          "store.open.end": 569.2567825317383,
+          "store.open.start": 545.8769798278809
+        },
+        "pid": 98295,
+        "processStartEpoch": 1797234389.285972,
+        "readyMS": 1952.1269798278809,
+        "source": "XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.body": 1061.01393699646,
+          "engine.init.end": 579.4539451599121,
+          "engine.init.start": 553.9708137512207,
+          "focus.request": 1207.8559398651123,
+          "frame.firstTick": 1538.567066192627,
+          "input.ready": 1900.871992111206,
+          "keyboard.didShow": 1900.8488655090332,
+          "keyboard.willShow": 1491.1808967590332,
+          "main": 553.3781051635742,
+          "seed.end": 579.4470310211182,
+          "seed.start": 579.430103302002,
+          "store.open.end": 579.3361663818359,
+          "store.open.start": 553.9951324462891
+        },
+        "pid": 98343,
+        "processStartEpoch": 1797234396.488667,
+        "readyMS": 1900.871992111206,
+        "source": "XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.body": 1097.856044769287,
+          "engine.init.end": 587.7180099487305,
+          "engine.init.start": 562.4170303344727,
+          "focus.request": 1264.7221088409424,
+          "frame.firstTick": 1575.5019187927246,
+          "input.ready": 1935.0640773773193,
+          "keyboard.didShow": 1935.03999710083,
+          "keyboard.willShow": 1533.2920551300049,
+          "main": 561.7821216583252,
+          "seed.end": 587.7120494842529,
+          "seed.start": 587.6989364624023,
+          "store.open.end": 587.5940322875977,
+          "store.open.start": 562.4470710754395
+        },
+        "pid": 98402,
+        "processStartEpoch": 1797234405.019332,
+        "readyMS": 1935.0640773773193,
+        "source": "XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.body": 1060.3840351104736,
+          "engine.init.end": 578.279972076416,
+          "engine.init.start": 554.5530319213867,
+          "focus.request": 1216.041088104248,
+          "frame.firstTick": 1497.878074645996,
+          "input.ready": 1899.4410037994385,
+          "keyboard.didShow": 1899.4121551513672,
+          "keyboard.willShow": 1481.2488555908203,
+          "main": 553.9309978485107,
+          "seed.end": 578.2761573791504,
+          "seed.start": 578.2651901245117,
+          "store.open.end": 578.1810283660889,
+          "store.open.start": 554.5799732208252
+        },
+        "pid": 98487,
+        "processStartEpoch": 1797234413.342752,
+        "readyMS": 1899.4410037994385,
+        "source": "XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.body": 1034.5149040222168,
+          "engine.init.end": 553.9588928222656,
+          "engine.init.start": 530.8079719543457,
+          "focus.request": 1188.694953918457,
+          "frame.firstTick": 1494.5249557495117,
+          "input.ready": 1857.2649955749512,
+          "keyboard.didShow": 1857.2402000427246,
+          "keyboard.willShow": 1452.1000385284424,
+          "main": 530.189037322998,
+          "seed.end": 553.955078125,
+          "seed.start": 553.9431571960449,
+          "store.open.end": 553.8492202758789,
+          "store.open.start": 530.8361053466797
+        },
+        "pid": 98578,
+        "processStartEpoch": 1797234421.549326,
+        "readyMS": 1857.2649955749512,
+        "source": "XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.body": 1014.0419006347656,
+          "engine.init.end": 544.8479652404785,
+          "engine.init.start": 521.1479663848877,
+          "focus.request": 1167.3669815063477,
+          "frame.firstTick": 1476.8738746643066,
+          "input.ready": 1836.1358642578125,
+          "keyboard.didShow": 1836.1120223999023,
+          "keyboard.willShow": 1435.0018501281738,
+          "main": 520.5240249633789,
+          "seed.end": 544.8429584503174,
+          "seed.start": 544.8319911956787,
+          "store.open.end": 544.7499752044678,
+          "store.open.start": 521.1730003356934
+        },
+        "pid": 98644,
+        "processStartEpoch": 1797234429.700304,
+        "readyMS": 1836.1358642578125,
+        "source": "XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.body": 1051.9647598266602,
+          "engine.init.end": 564.3267631530762,
+          "engine.init.start": 539.484977722168,
+          "focus.request": 1211.1377716064453,
+          "frame.firstTick": 1517.6708698272705,
+          "input.ready": 1878.2298564910889,
+          "keyboard.didShow": 1878.2010078430176,
+          "keyboard.willShow": 1478.193759918213,
+          "main": 538.9308929443359,
+          "seed.end": 564.323902130127,
+          "seed.start": 564.3129348754883,
+          "store.open.end": 564.2318725585938,
+          "store.open.start": 539.5159721374512
+        },
+        "pid": 98752,
+        "processStartEpoch": 1797234437.810141,
+        "readyMS": 1878.2298564910889,
+        "source": "XCUI"
+      }
+    ],
+    "debugControlDirect": [
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.delegate.start": 244.7209358215332,
+          "focus.request": 296.61083221435547,
+          "input.ready": 952.8670310974121,
+          "keyboard.didShow": 952.8608322143555,
+          "keyboard.willShow": 558.5470199584961,
+          "main": 213.57393264770508,
+          "view.didAppear": 296.60701751708984,
+          "view.didLoad": 263.9307975769043
+        },
+        "pid": 86140,
+        "processStartEpoch": 1797232974.5155,
+        "readyMS": 952.8670310974121,
+        "run": "cold-after-simulator-reboot",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.delegate.start": 234.05694961547852,
+          "focus.request": 281.7730903625488,
+          "input.ready": 930.3178787231445,
+          "keyboard.didShow": 930.3131103515625,
+          "keyboard.willShow": 530.0278663635254,
+          "main": 206.0220241546631,
+          "view.didAppear": 281.7699909210205,
+          "view.didLoad": 251.5711784362793
+        },
+        "pid": 86162,
+        "processStartEpoch": 1797232975.79564,
+        "readyMS": 930.3178787231445,
+        "run": "warm-1",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.delegate.start": 232.16605186462402,
+          "focus.request": 279.6630859375,
+          "input.ready": 925.8880615234375,
+          "keyboard.didShow": 925.8840084075928,
+          "keyboard.willShow": 527.0910263061523,
+          "main": 203.6731243133545,
+          "view.didAppear": 279.6609401702881,
+          "view.didLoad": 250.0131130218506
+        },
+        "pid": 86179,
+        "processStartEpoch": 1797232977.061096,
+        "readyMS": 925.8880615234375,
+        "run": "warm-2",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.delegate.start": 231.57620429992676,
+          "focus.request": 286.29612922668457,
+          "input.ready": 938.1859302520752,
+          "keyboard.didShow": 938.1802082061768,
+          "keyboard.willShow": 537.7421379089355,
+          "main": 202.1501064300537,
+          "view.didAppear": 286.28993034362793,
+          "view.didLoad": 250.5171298980713
+        },
+        "pid": 86190,
+        "processStartEpoch": 1797232978.287845,
+        "readyMS": 938.1859302520752,
+        "run": "warm-3",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.delegate.start": 227.86712646484375,
+          "focus.request": 273.91600608825684,
+          "input.ready": 924.4918823242188,
+          "keyboard.didShow": 924.4809150695801,
+          "keyboard.willShow": 523.4971046447754,
+          "main": 200.21295547485352,
+          "view.didAppear": 273.9138603210449,
+          "view.didLoad": 244.4901466369629
+        },
+        "pid": 86206,
+        "processStartEpoch": 1797232979.554234,
+        "readyMS": 924.4918823242188,
+        "run": "warm-4",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Debug",
+        "phasesMS": {
+          "app.delegate.start": 228.43408584594727,
+          "focus.request": 282.29284286499023,
+          "input.ready": 933.7599277496338,
+          "keyboard.didShow": 933.7520599365234,
+          "keyboard.willShow": 531.1439037322998,
+          "main": 199.56088066101074,
+          "view.didAppear": 282.2868824005127,
+          "view.didLoad": 245.81289291381836
+        },
+        "pid": 86218,
+        "processStartEpoch": 1797232980.82519,
+        "readyMS": 933.7599277496338,
+        "run": "warm-5",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      }
+    ],
+    "releaseAppDirect": [
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.body": 283.6179733276367,
+          "engine.init.end": 247.0388412475586,
+          "engine.init.start": 221.53711318969727,
+          "focus.request": 382.6580047607422,
+          "frame.firstTick": 659.9750518798828,
+          "input.ready": 1033.2860946655273,
+          "keyboard.didShow": 1033.276081085205,
+          "keyboard.willShow": 639.3148899078369,
+          "main": 218.8699245452881,
+          "seed.end": 247.03693389892578,
+          "seed.start": 247.02978134155273,
+          "store.open.end": 246.74701690673828,
+          "store.open.start": 221.58098220825195
+        },
+        "pid": 5897,
+        "processStartEpoch": 1797235639.022757,
+        "readyMS": 1033.2860946655273,
+        "run": "cold-after-simulator-reboot",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.body": 289.8750305175781,
+          "engine.init.end": 242.13790893554688,
+          "engine.init.start": 217.53978729248047,
+          "focus.request": 376.74999237060547,
+          "frame.firstTick": 653.2440185546875,
+          "input.ready": 1021.4879512786865,
+          "keyboard.didShow": 1021.449089050293,
+          "keyboard.willShow": 625.0348091125488,
+          "main": 215.58189392089844,
+          "seed.end": 242.13695526123047,
+          "seed.start": 242.13099479675293,
+          "store.open.end": 242.0639991760254,
+          "store.open.start": 217.56410598754883
+        },
+        "pid": 5922,
+        "processStartEpoch": 1797235640.407721,
+        "readyMS": 1021.4879512786865,
+        "run": "warm-1",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.body": 275.9559154510498,
+          "engine.init.end": 238.0688190460205,
+          "engine.init.start": 212.99290657043457,
+          "focus.request": 368.8018321990967,
+          "frame.firstTick": 647.0820903778076,
+          "input.ready": 1046.5428829193115,
+          "keyboard.didShow": 1046.5328693389893,
+          "keyboard.willShow": 633.491039276123,
+          "main": 210.85095405578613,
+          "seed.end": 238.0678653717041,
+          "seed.start": 238.06214332580566,
+          "store.open.end": 237.990140914917,
+          "store.open.start": 213.02008628845215
+        },
+        "pid": 5938,
+        "processStartEpoch": 1797235641.7709,
+        "readyMS": 1046.5428829193115,
+        "run": "warm-2",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.body": 285.6161594390869,
+          "engine.init.end": 245.59712409973145,
+          "engine.init.start": 219.926118850708,
+          "focus.request": 392.08507537841797,
+          "frame.firstTick": 675.2049922943115,
+          "input.ready": 1045.6311702728271,
+          "keyboard.didShow": 1045.6211566925049,
+          "keyboard.willShow": 652.259111404419,
+          "main": 217.7259922027588,
+          "seed.end": 245.59617042541504,
+          "seed.start": 245.589017868042,
+          "store.open.end": 245.51129341125488,
+          "store.open.start": 219.95210647583008
+        },
+        "pid": 5955,
+        "processStartEpoch": 1797235643.273826,
+        "readyMS": 1045.6311702728271,
+        "run": "warm-3",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.body": 279.1328430175781,
+          "engine.init.end": 241.4860725402832,
+          "engine.init.start": 216.05896949768066,
+          "focus.request": 368.6518669128418,
+          "frame.firstTick": 629.9538612365723,
+          "input.ready": 1002.8619766235352,
+          "keyboard.didShow": 1002.8500556945801,
+          "keyboard.willShow": 608.4039211273193,
+          "main": 213.94109725952148,
+          "seed.end": 241.4851188659668,
+          "seed.start": 241.47796630859375,
+          "store.open.end": 241.4078712463379,
+          "store.open.start": 216.08400344848633
+        },
+        "pid": 5974,
+        "processStartEpoch": 1797235644.734096,
+        "readyMS": 1002.8619766235352,
+        "run": "warm-4",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.body": 262.6051902770996,
+          "engine.init.end": 227.62203216552734,
+          "engine.init.start": 206.38608932495117,
+          "focus.request": 347.6390838623047,
+          "frame.firstTick": 634.8109245300293,
+          "input.ready": 987.0519638061523,
+          "keyboard.didShow": 987.0319366455078,
+          "keyboard.willShow": 590.3871059417725,
+          "main": 204.46395874023438,
+          "seed.end": 227.62107849121094,
+          "seed.start": 227.6151180267334,
+          "store.open.end": 227.54526138305664,
+          "store.open.start": 206.4070701599121
+        },
+        "pid": 5987,
+        "processStartEpoch": 1797235646.124683,
+        "readyMS": 987.0519638061523,
+        "run": "warm-5",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      }
+    ],
+    "releaseAppXCUI": [
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.body": 1064.8009777069092,
+          "engine.init.end": 570.5239772796631,
+          "engine.init.start": 545.4380512237549,
+          "focus.request": 1228.2068729400635,
+          "frame.firstTick": 1520.0319290161133,
+          "input.ready": 1923.1040477752686,
+          "keyboard.didShow": 1923.0830669403076,
+          "keyboard.willShow": 1506.2589645385742,
+          "main": 543.4091091156006,
+          "seed.end": 570.5208778381348,
+          "seed.start": 570.512056350708,
+          "store.open.end": 570.4348087310791,
+          "store.open.start": 545.461893081665
+        },
+        "pid": 6722,
+        "processStartEpoch": 1797235695.829158,
+        "readyMS": 1923.1040477752686,
+        "source": "XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.body": 1159.6589088439941,
+          "engine.init.end": 599.280834197998,
+          "engine.init.start": 573.6277103424072,
+          "focus.request": 1331.0387134552002,
+          "frame.firstTick": 1684.8738193511963,
+          "input.ready": 2053.874731063843,
+          "keyboard.didShow": 2053.851842880249,
+          "keyboard.willShow": 1644.5538997650146,
+          "main": 570.8909034729004,
+          "seed.end": 599.2767810821533,
+          "seed.start": 599.266767501831,
+          "store.open.end": 599.1909503936768,
+          "store.open.start": 573.6548900604248
+        },
+        "pid": 6776,
+        "processStartEpoch": 1797235703.02765,
+        "readyMS": 2053.874731063843,
+        "source": "XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.body": 1099.0779399871826,
+          "engine.init.end": 576.1549472808838,
+          "engine.init.start": 547.8370189666748,
+          "focus.request": 1256.9940090179443,
+          "frame.firstTick": 1567.5199031829834,
+          "input.ready": 1922.5149154663086,
+          "keyboard.didShow": 1922.4939346313477,
+          "keyboard.willShow": 1523.5309600830078,
+          "main": 545.6688404083252,
+          "seed.end": 576.1508941650391,
+          "seed.start": 576.1408805847168,
+          "store.open.end": 576.0538578033447,
+          "store.open.start": 547.8599071502686
+        },
+        "pid": 6847,
+        "processStartEpoch": 1797235711.808561,
+        "readyMS": 1922.5149154663086,
+        "source": "XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.body": 1037.9259586334229,
+          "engine.init.end": 566.7369365692139,
+          "engine.init.start": 542.4940586090088,
+          "focus.request": 1200.6449699401855,
+          "frame.firstTick": 1530.8268070220947,
+          "input.ready": 1891.56174659729,
+          "keyboard.didShow": 1891.540765762329,
+          "keyboard.willShow": 1485.3498935699463,
+          "main": 540.0607585906982,
+          "seed.end": 566.7328834533691,
+          "seed.start": 566.7228698730469,
+          "store.open.end": 566.6477680206299,
+          "store.open.start": 542.5260066986084
+        },
+        "pid": 6894,
+        "processStartEpoch": 1797235720.111931,
+        "readyMS": 1891.56174659729,
+        "source": "XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.body": 1063.8630390167236,
+          "engine.init.end": 561.0611438751221,
+          "engine.init.start": 538.4030342102051,
+          "focus.request": 1234.1339588165283,
+          "frame.firstTick": 1525.8550643920898,
+          "input.ready": 1926.5210628509521,
+          "keyboard.didShow": 1926.4960289001465,
+          "keyboard.willShow": 1509.07301902771,
+          "main": 536.0779762268066,
+          "seed.end": 561.0568523406982,
+          "seed.start": 561.0489845275879,
+          "store.open.end": 560.9800815582275,
+          "store.open.start": 538.4271144866943
+        },
+        "pid": 6954,
+        "processStartEpoch": 1797235728.36392,
+        "readyMS": 1926.5210628509521,
+        "source": "XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.body": 1037.545919418335,
+          "engine.init.end": 551.5859127044678,
+          "engine.init.start": 527.7037620544434,
+          "focus.request": 1196.5117454528809,
+          "frame.firstTick": 1506.9928169250488,
+          "input.ready": 1867.3248291015625,
+          "keyboard.didShow": 1867.300033569336,
+          "keyboard.willShow": 1466.8359756469727,
+          "main": 525.5899429321289,
+          "seed.end": 551.5828132629395,
+          "seed.start": 551.569938659668,
+          "store.open.end": 551.4998435974121,
+          "store.open.start": 527.7280807495117
+        },
+        "pid": 7008,
+        "processStartEpoch": 1797235736.588365,
+        "readyMS": 1867.3248291015625,
+        "source": "XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.body": 1029.451847076416,
+          "engine.init.end": 556.1490058898926,
+          "engine.init.start": 531.4738750457764,
+          "focus.request": 1183.8297843933105,
+          "frame.firstTick": 1465.5728340148926,
+          "input.ready": 1867.4888610839844,
+          "keyboard.didShow": 1867.4650192260742,
+          "keyboard.willShow": 1449.7900009155273,
+          "main": 529.120922088623,
+          "seed.end": 556.1449527740479,
+          "seed.start": 556.1349391937256,
+          "store.open.end": 556.0629367828369,
+          "store.open.start": 531.5070152282715
+        },
+        "pid": 7057,
+        "processStartEpoch": 1797235744.844829,
+        "readyMS": 1867.4888610839844,
+        "source": "XCUI"
+      }
+    ],
+    "releaseControlDirect": [
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.delegate.start": 250.8561611175537,
+          "focus.request": 299.98087882995605,
+          "input.ready": 968.613862991333,
+          "keyboard.didShow": 968.6100482940674,
+          "keyboard.willShow": 575.671911239624,
+          "main": 214.4019603729248,
+          "view.didAppear": 299.97992515563965,
+          "view.didLoad": 271.76690101623535
+        },
+        "pid": 6281,
+        "processStartEpoch": 1797235664.888428,
+        "readyMS": 968.613862991333,
+        "run": "cold-after-simulator-reboot",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.delegate.start": 241.03116989135742,
+          "focus.request": 291.8081283569336,
+          "input.ready": 945.5552101135254,
+          "keyboard.didShow": 945.5530643463135,
+          "keyboard.willShow": 544.9872016906738,
+          "main": 205.0790786743164,
+          "view.didAppear": 291.8071746826172,
+          "view.didLoad": 260.0741386413574
+        },
+        "pid": 6302,
+        "processStartEpoch": 1797235666.251896,
+        "readyMS": 945.5552101135254,
+        "run": "warm-1",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.delegate.start": 232.58209228515625,
+          "focus.request": 283.1840515136719,
+          "input.ready": 939.6729469299316,
+          "keyboard.didShow": 939.6679401397705,
+          "keyboard.willShow": 538.5198593139648,
+          "main": 200.7579803466797,
+          "view.didAppear": 283.18190574645996,
+          "view.didLoad": 251.19996070861816
+        },
+        "pid": 6318,
+        "processStartEpoch": 1797235667.526308,
+        "readyMS": 939.6729469299316,
+        "run": "warm-2",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.delegate.start": 230.03005981445312,
+          "focus.request": 277.27699279785156,
+          "input.ready": 931.5052032470703,
+          "keyboard.didShow": 931.5011501312256,
+          "keyboard.willShow": 531.1040878295898,
+          "main": 199.29909706115723,
+          "view.didAppear": 277.27508544921875,
+          "view.didLoad": 247.23505973815918
+        },
+        "pid": 6330,
+        "processStartEpoch": 1797235668.81558,
+        "readyMS": 931.5052032470703,
+        "run": "warm-3",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.delegate.start": 232.43379592895508,
+          "focus.request": 284.46197509765625,
+          "input.ready": 937.1228218078613,
+          "keyboard.didShow": 937.1209144592285,
+          "keyboard.willShow": 537.7798080444336,
+          "main": 201.40600204467773,
+          "view.didAppear": 284.46102142333984,
+          "view.didLoad": 249.88293647766113
+        },
+        "pid": 6344,
+        "processStartEpoch": 1797235670.108386,
+        "readyMS": 937.1228218078613,
+        "run": "warm-4",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      },
+      {
+        "configuration": "Release",
+        "phasesMS": {
+          "app.delegate.start": 231.32705688476562,
+          "focus.request": 275.6030559539795,
+          "input.ready": 932.574987411499,
+          "keyboard.didShow": 932.570219039917,
+          "keyboard.willShow": 537.9340648651123,
+          "main": 201.15017890930176,
+          "view.didAppear": 275.6021022796631,
+          "view.didLoad": 249.5250701904297
+        },
+        "pid": 6356,
+        "processStartEpoch": 1797235671.350653,
+        "readyMS": 932.574987411499,
+        "run": "warm-5",
+        "simulator": "Void Sol",
+        "source": "simctl-no-XCUI"
+      }
+    ]
+  }
+}
