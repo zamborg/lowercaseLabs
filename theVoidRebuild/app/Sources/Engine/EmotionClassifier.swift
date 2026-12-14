@@ -40,22 +40,34 @@ final class EmotionClassifier: @unchecked Sendable {
     }
 
     func suggest(_ text: String) async -> Suggestion? {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        // Limit tokenizer work even for pasted megabytes of text.
-        let input = String(text.prefix(8_192))
-        guard claim() else { return nil }
+        await observeSuggestion(text).suggestion
+    }
+
+    /// Internal diagnostics make optional outcomes distinguishable in real-pipeline evals.
+    /// No text or diagnostics are logged by the production path.
+    func observeSuggestion(_ text: String) async -> ClassifierObservation {
         let started = ContinuousClock.now
+        let input = String(text.prefix(8_192))
+        guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return ClassifierObservation(suggestion: nil, reason: .empty, started: started)
+        }
+        guard claim() else { return ClassifierObservation(suggestion: nil, reason: .busy, started: started) }
         return await withCheckedContinuation { continuation in
             let reply = ClassifierReply(continuation)
             DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + .milliseconds(300)) {
-                reply.finish(nil)
+                // A timeout returns promptly, but the worker owns busy until its work
+                // actually stops. Never let an old timed-out job release a newer one.
+                reply.finish(ClassifierObservation(suggestion: nil, reason: .deadline, started: started))
             }
             queue.async(qos: .userInitiated) { [self] in
-                defer { release() }
-                // Loading is explicitly a warm-up job, never hidden inside a suggestion.
-                guard let model, let tokenizer, started.duration(to: .now) < .milliseconds(300) else {
-                    reply.finish(nil); return
+                let complete: (Suggestion?, ClassifierObservation.Reason) -> Void = { suggestion, reason in
+                    // Release BEFORE resuming: a sequential next request may run on
+                    // another executor immediately when the continuation is resumed.
+                    self.release()
+                    reply.finish(ClassifierObservation(suggestion: suggestion, reason: reason, started: started))
                 }
+                guard started.duration(to: .now) < .milliseconds(300) else { complete(nil, .deadline); return }
+                guard let model, let tokenizer else { complete(nil, .notReady); return }
                 do {
                     let ids = tokenizer.encode(input)
                     let inputIDs = try MLMultiArray(shape: [1, 96], dataType: .int32)
@@ -66,12 +78,15 @@ final class EmotionClassifier: @unchecked Sendable {
                     }
                     let provider = try MLDictionaryFeatureProvider(dictionary: ["input_ids": inputIDs, "attention_mask": mask])
                     let result = try model.prediction(from: provider)
-                    guard started.duration(to: .now) < .milliseconds(300),
-                          let values = result.featureValue(for: "probabilities")?.multiArrayValue else {
-                        reply.finish(nil); return
+                    guard started.duration(to: .now) < .milliseconds(300) else { complete(nil, .deadline); return }
+                    guard let values = result.featureValue(for: "probabilities")?.multiArrayValue else { complete(nil, .invalidOutput); return }
+                    let probabilities = (0..<values.count).map { values[$0].doubleValue }
+                    guard probabilities.count == 28, probabilities.allSatisfy({ $0.isFinite && (0...1).contains($0) }) else {
+                        complete(nil, .invalidOutput); return
                     }
-                    reply.finish(EmotionLabels.suggestion(probabilities: (0..<values.count).map { values[$0].doubleValue }))
-                } catch { reply.finish(nil) }
+                    let suggestion = EmotionLabels.suggestion(probabilities: probabilities)
+                    complete(suggestion, suggestion == nil ? .uncertain : .suggested)
+                } catch { complete(nil, .predictionError) }
             }
         }
     }
@@ -85,11 +100,24 @@ final class EmotionClassifier: @unchecked Sendable {
     private func release() { lock.lock(); busy = false; lock.unlock() }
 }
 
+struct ClassifierObservation: Sendable {
+    enum Reason: String, Sendable { case suggested, empty, busy, notReady, deadline, invalidOutput, uncertain, predictionError }
+    let suggestion: Suggestion?
+    let reason: Reason
+    let elapsedMS: Double
+    init(suggestion: Suggestion?, reason: Reason, started: ContinuousClock.Instant) {
+        self.suggestion = suggestion
+        self.reason = reason
+        let duration = started.duration(to: .now)
+        elapsedMS = Double(duration.components.seconds) * 1000 + Double(duration.components.attoseconds) / 1e15
+    }
+}
+
 private final class ClassifierReply: @unchecked Sendable {
     private let lock = NSLock()
-    private var continuation: CheckedContinuation<Suggestion?, Never>?
-    init(_ continuation: CheckedContinuation<Suggestion?, Never>) { self.continuation = continuation }
-    func finish(_ result: Suggestion?) {
+    private var continuation: CheckedContinuation<ClassifierObservation, Never>?
+    init(_ continuation: CheckedContinuation<ClassifierObservation, Never>) { self.continuation = continuation }
+    func finish(_ result: ClassifierObservation) {
         lock.lock()
         let pending = continuation
         continuation = nil
