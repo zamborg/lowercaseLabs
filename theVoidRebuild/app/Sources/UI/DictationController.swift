@@ -11,7 +11,7 @@ import Speech
 final class DictationController {
     private(set) var isListening = false
     private(set) var isFinishing = false
-    var desiredSelection: NSRange { NSRange(location: anchorUTF16 + dictatedLengthUTF16, length: 0) }
+    var desiredSelection: NSRange { merge.selection }
     private(set) var hintMessage: String?
 
     private var audioEngine: AVAudioEngine?
@@ -21,13 +21,7 @@ final class DictationController {
     private var speechAnalyzer: SpeechAnalyzer?
     private var inputContinuation: AsyncStream<AnalyzerInput>.Continuation?
 
-    // Live merge state so typing and streaming dictation mix cleanly.
-    private var anchorUTF16: Int = 0
-    private var dictatedLengthUTF16: Int = 0
-    private var needsLeadingSpace: Bool = false
-    private var committedUtterancePrefix: String = ""
-    private var ignoredPrefixCount: Int = 0
-    private var lastRawTranscript: String = ""
+    private var merge = DictationTextMerge(text: "", selection: NSRange(location: 0, length: 0))
     private var applyEdit: ((_ range: NSRange, _ replacement: String) -> Void)?
 
     func toggle(
@@ -48,7 +42,8 @@ final class DictationController {
     func finish() async { stop() }
     func cancel() { stop() }
     func noteUserEdit(range: NSRange, replacement: String) {
-        noteUserEdit(range: range, replacementLength: (replacement as NSString).length)
+        guard isListening else { return }
+        merge.noteUserEdit(range: range, replacement: replacement)
     }
 
     func stop() {
@@ -82,21 +77,7 @@ final class DictationController {
     /// Called when the user types or deletes inside the field while dictation is live.
     func noteUserEdit(range: NSRange, replacementLength: Int) {
         guard isListening else { return }
-        let delta = replacementLength - range.length
-        let dictEnd = anchorUTF16 + dictatedLengthUTF16
-
-        if range.location + range.length <= anchorUTF16 {
-            anchorUTF16 = max(0, anchorUTF16 + delta)
-        } else if range.location >= dictEnd {
-            // Edit is strictly after the live dictation span.
-        } else {
-            // User edited inside the live dictation span: freeze already-spoken words
-            // so future partials append at the user's cursor without overwriting their edit.
-            anchorUTF16 = max(0, range.location + replacementLength)
-            dictatedLengthUTF16 = 0
-            ignoredPrefixCount = lastRawTranscript.count
-            needsLeadingSpace = replacementLength > 0
-        }
+        merge.noteUserEdit(range: range, replacementLength: replacementLength)
     }
 
     private func start(
@@ -106,19 +87,7 @@ final class DictationController {
     ) {
         // Startup is already an active, stoppable session, before any suspension.
         isListening = true
-        let nsText = currentText as NSString
-        let clampedLoc = max(0, min(selection.location, nsText.length))
-        anchorUTF16 = clampedLoc
-        dictatedLengthUTF16 = 0
-        committedUtterancePrefix = ""
-        ignoredPrefixCount = 0
-        lastRawTranscript = ""
-        if clampedLoc > 0 {
-            let prevChar = nsText.substring(with: NSRange(location: clampedLoc - 1, length: 1))
-            needsLeadingSpace = prevChar.rangeOfCharacter(from: .whitespacesAndNewlines) == nil
-        } else {
-            needsLeadingSpace = false
-        }
+        merge = DictationTextMerge(text: currentText, selection: selection)
         self.applyEdit = applyEdit
 
         activeTask = Task { [weak self] in
@@ -198,14 +167,8 @@ final class DictationController {
             for try await result in transcriber.results {
                 guard !Task.isCancelled, self.isListening else { break }
                 let piece = String(result.text.characters)
-                if result.isFinal {
-                    let combined = Self.joinSegments(self.committedUtterancePrefix, piece)
-                    self.committedUtterancePrefix = combined
-                    self.applyStreamedTranscript(combined)
-                } else {
-                    let combined = Self.joinSegments(self.committedUtterancePrefix, piece)
-                    self.applyStreamedTranscript(combined)
-                }
+                let combined = self.merge.analyzerTranscript(piece, isFinal: result.isFinal)
+                self.applyStreamedTranscript(combined)
             }
             return true
         } catch {
@@ -272,13 +235,7 @@ final class DictationController {
 
             self.recognitionTask = recognizer.recognitionTask(with: request, resultHandler: AudioThread.recognitionHandler { [weak self] transcript, isFinal, hadError in
                 Task { @MainActor [weak self] in
-                    guard let self, self.isListening else { return }
-                    if let transcript {
-                        self.applyStreamedTranscript(transcript)
-                    }
-                    if isFinal || hadError {
-                        self.stop()
-                    }
+                    self?.receiveLegacyTranscript(transcript, isFinal: isFinal, hadError: hadError)
                 }
             })
         } catch {
@@ -287,40 +244,16 @@ final class DictationController {
         }
     }
 
-    private func applyStreamedTranscript(_ raw: String) {
-        lastRawTranscript = raw
-        let effective: String
-        if ignoredPrefixCount > 0 {
-            if raw.count >= ignoredPrefixCount {
-                let idx = raw.index(raw.startIndex, offsetBy: ignoredPrefixCount)
-                effective = String(raw[idx...]).trimmingCharacters(in: .whitespaces)
-            } else {
-                effective = raw
-            }
-        } else {
-            effective = raw
-        }
-
-        let replacement: String
-        if effective.isEmpty {
-            replacement = ""
-        } else if needsLeadingSpace {
-            replacement = " " + effective
-        } else {
-            replacement = effective
-        }
-
-        let range = NSRange(location: anchorUTF16, length: dictatedLengthUTF16)
-        dictatedLengthUTF16 = (replacement as NSString).length
-        applyEdit?(range, replacement)
+    /// The same ingress used by the real framework callback and deterministic merge/lifecycle tests.
+    func receiveLegacyTranscript(_ transcript: String?, isFinal: Bool, hadError: Bool) {
+        guard isListening else { return }
+        if let transcript { applyStreamedTranscript(transcript) }
+        if isFinal || hadError { stop() }
     }
 
-    private static func joinSegments(_ prefix: String, _ suffix: String) -> String {
-        let a = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
-        let b = suffix.trimmingCharacters(in: .whitespacesAndNewlines)
-        if a.isEmpty { return b }
-        if b.isEmpty { return a }
-        return a + " " + b
+    private func applyStreamedTranscript(_ raw: String) {
+        let edit = merge.receive(raw)
+        applyEdit?(edit.range, edit.replacement)
     }
 
     private static func requestSpeechAuthorization() async -> SFSpeechRecognizerAuthorizationStatus {
