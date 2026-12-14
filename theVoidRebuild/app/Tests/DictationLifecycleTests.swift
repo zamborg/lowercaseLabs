@@ -38,5 +38,18 @@ final class DictationLifecycleTests: XCTestCase {
         XCTAssertFalse(controller.isFinishing)
         controller.cancel()
     }
+
+    @MainActor func testFinalUtteranceDoesNotTurnOffMicrophone() {
+        let controller = DictationController()
+        var text = ""
+        controller.toggle(currentText: text, selection: NSRange(location: 0, length: 0)) { range, replacement in
+            text = (text as NSString).replacingCharacters(in: range, with: replacement)
+        }
+        controller.receiveLegacyTranscript("First sentence.", isFinal: true, hadError: false)
+        XCTAssertTrue(controller.isListening, "A pause or recognizer cap must not turn off the user's microphone")
+        controller.receiveLegacyTranscript("Second sentence.", isFinal: true, hadError: false)
+        XCTAssertEqual(text, "First sentence. Second sentence.")
+        controller.cancel()
+    }
 }
 
