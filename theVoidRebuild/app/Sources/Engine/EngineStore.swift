@@ -4,12 +4,16 @@ import OSLog
 
 struct EngineLaunchOptions {
     let inMemory: Bool
+    /// Fixtures cannot touch a real store or account, even if -inMemory was omitted.
+    var isolated: Bool { inMemory || seedRequested || seedFriends }
+    private let seedRequested: Bool
     let seedCount: Int?
     let seedFriends: Bool
     let noClassifier: Bool
     let openTimeline: Bool
 
     init(arguments: [String]) {
+        seedRequested = arguments.contains("-seed")
         inMemory = arguments.contains("-inMemory")
         seedFriends = arguments.contains("-seedFriends")
         noClassifier = arguments.contains("-noClassifier")

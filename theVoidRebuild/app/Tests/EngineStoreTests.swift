@@ -61,6 +61,17 @@ final class EngineStoreTests: XCTestCase {
         XCTAssertNil(EngineLaunchOptions(arguments: ["-seed", "-3"]).seedCount)
     }
 
+    func testFixturesAlwaysIsolateStorageAndCloudKitWithoutInMemoryFlag() {
+        XCTAssertTrue(EngineLaunchOptions(arguments: ["app", "-seed", "2000"]).isolated)
+        XCTAssertTrue(EngineLaunchOptions(arguments: ["app", "-seed", "0"]).isolated)
+        XCTAssertTrue(EngineLaunchOptions(arguments: ["app", "-seed", "bad"]).isolated)
+        XCTAssertTrue(EngineLaunchOptions(arguments: ["app", "-seed"]).isolated)
+        XCTAssertTrue(EngineLaunchOptions(arguments: ["app", "-seedFriends"]).isolated)
+        XCTAssertTrue(EngineLaunchOptions(arguments: ["app", "-inMemory"]).isolated)
+        XCTAssertFalse(EngineLaunchOptions(arguments: ["app"]).isolated)
+        XCTAssertFalse(EngineLaunchOptions(arguments: ["app", "-openTimeline"]).isolated)
+    }
+
     @MainActor func testFriendsAreDeterministicHourOnly() {
         let a = EngineFixtures.friends()
         let b = EngineFixtures.friends()
