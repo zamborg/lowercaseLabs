@@ -13,6 +13,29 @@ final class DictationRecognitionTests: XCTestCase {
     @MainActor func testServerSubstitutionPause() async throws { try await run("pause", server: true) }
     @MainActor func testServerSubstitutionLong() async throws { try await run("long", server: true) }
 
+
+    @MainActor func testOnDeviceSilenceStopsAtEOF() async throws {
+        #if targetEnvironment(simulator)
+        try await proveSimulatorHasOnDeviceAssets()
+        #endif
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "dictation-silence", withExtension: "wav"))
+        let controller = DictationController(audioSource: FixtureDictationSource(url: url, pace: .realtime), locale: Locale(identifier: "en-US"))
+        var text = ""
+        controller.toggle(currentText: text, selection: NSRange(location: 0, length: 0)) { range, replacement in
+            text = (text as NSString).replacingCharacters(in: range, with: replacement)
+        }
+        let start = ContinuousClock.now
+        while controller.isListening || controller.isFinishing {
+            if start.duration(to: .now) > .seconds(8) { controller.cancel(); XCTFail("Silence left dictation stuck"); break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        print("DICTATION_ASR fixture=silence recognizer=\(controller.recognizerUsed ?? "none") text=\(text) hint=\(controller.hintMessage ?? "none")")
+        XCTAssertNotNil(controller.recognizerUsed, "The test must actually start a recognizer")
+        XCTAssertTrue(text.isEmpty, "Silence must not invent words")
+        XCTAssertFalse(controller.isListening)
+        XCTAssertFalse(controller.isFinishing)
+    }
+
     @MainActor private func run(_ fixture: String, server: Bool, pace: FixtureDictationSource.Pace = .realtime) async throws {
         #if !targetEnvironment(simulator)
         if server { throw XCTSkip("Server substitution is only authorized on simulator synthetic fixtures; not a pass") }
