@@ -248,7 +248,10 @@ final class DictationController {
     func receiveLegacyTranscript(_ transcript: String?, isFinal: Bool, hadError: Bool) {
         guard isListening else { return }
         if let transcript { applyStreamedTranscript(transcript) }
-        if isFinal || hadError { stop() }
+        if hadError {
+            hintMessage = "Dictation stopped. Your words are kept. Tap the mic to try again."
+            stop()
+        } else if isFinal { stop() }
     }
 
     private func applyStreamedTranscript(_ raw: String) {
