@@ -280,6 +280,45 @@ final class FlowTests: XCTestCase {
         app.buttons["Done"].tap()
     }
 
+    /// Regression test: a short timeline (< 1 screen, e.g. a user's first few days) must keep
+    /// Today's dots (in both Rows and Time of day) and the Friends invite button strictly above
+    /// the bottom FAB (never hidden behind timeline.new).
+    func testShortTimelineClearsFAB() {
+        let app = launch(args: ["-inMemory", "-seed", "3", "-openTimeline"])
+        let scroll = app.scrollViews["timeline.scroll"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        let fab = app.buttons["timeline.new"]
+        XCTAssertTrue(fab.waitForExistence(timeout: 3))
+
+        let todayDot = app.buttons["dot.00000000-0000-4000-8000-000000000001"]
+        XCTAssertTrue(todayDot.waitForExistence(timeout: 5))
+        XCTAssertLessThan(
+            todayDot.frame.maxY,
+            fab.frame.minY,
+            "Short Rows timeline dot (\(todayDot.frame)) overlaps FAB band (\(fab.frame))"
+        )
+
+        // Toggle to Time of day -> Today's strip must also stay strictly above the FAB.
+        app.buttons["timeline.mode"].tap()
+        XCTAssertTrue(app.staticTexts["6 am"].waitForExistence(timeout: 3))
+        XCTAssertTrue(todayDot.waitForExistence(timeout: 5))
+        XCTAssertLessThan(
+            todayDot.frame.maxY,
+            fab.frame.minY,
+            "Short Time-of-day timeline dot (\(todayDot.frame)) overlaps FAB band (\(fab.frame))"
+        )
+
+        // Friends with 0 friend dots -> Invite button must clear the FAB too.
+        app.buttons["timeline.segment.friends"].tap()
+        let invite = app.buttons["friends.invite"]
+        XCTAssertTrue(invite.waitForExistence(timeout: 5))
+        XCTAssertLessThan(
+            invite.frame.maxY,
+            fab.frame.minY,
+            "Short Friends invite button (\(invite.frame)) overlaps FAB band (\(fab.frame))"
+        )
+    }
+
     /// Regression test: -openTimeline with 2,000 seeded dots has the newest seeded dot visible
     /// and hittable at launch in BOTH Rows and Time-of-day views (never blank), and stays on
     /// timeline.scroll for 5s without bouncing back to input.
