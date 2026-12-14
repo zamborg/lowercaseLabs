@@ -224,21 +224,29 @@ final class DictationController {
             for try await result in transcriber.results {
                 guard !Task.isCancelled, self.isListening || self.isFinishing else { break }
                 let piece = String(result.text.characters)
-                let combined = self.merge.analyzerTranscript(piece, isFinal: result.isFinal)
-                self.applyStreamedTranscript(combined)
+                self.receiveAnalyzerTranscript(piece, isFinal: result.isFinal)
             }
             return true
         } catch {
-            // Tear down partial state before allowing fallback
-            inputContinuation?.finish()
-            inputContinuation = nil
-            audioEngine?.inputNode.removeTap(onBus: 0)
-            audioEngine?.stop()
-            audioEngine = nil
-            speechAnalyzer = nil
-            isListening = false
+            prepareAnalyzerFallback()
             return false
         }
+    }
+
+    func receiveAnalyzerTranscript(_ piece: String, isFinal: Bool) {
+        guard isListening || isFinishing else { return }
+        hasReceivedTranscript = true
+        applyStreamedTranscript(merge.analyzerTranscript(piece, isFinal: isFinal))
+    }
+
+    func prepareAnalyzerFallback() {
+        inputContinuation?.finish()
+        inputContinuation = nil
+        audioEngine?.inputNode.removeTap(onBus: 0)
+        audioEngine?.stop()
+        audioEngine = nil
+        speechAnalyzer = nil
+        isListening = false
     }
 
     // MARK: - Fallback: SFSpeechRecognizer (strictly on-device)
