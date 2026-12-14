@@ -1,5 +1,6 @@
 #!/bin/bash
 # Build, run unit + UI tests on the iOS 26 simulator, write build/verify-report.md.
+# Perf budgets (launch, scroll hitches, classifier) are a separate gate: ../perf/run.sh. Both must be green to ship.
 # Stops on a failed build (never reports a stale binary). Lead extends this at integration.
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -14,7 +15,7 @@ run_tests() {
   xcrun simctl boot "$SIMID" 2>/dev/null; xcrun simctl bootstatus "$SIMID" -b >/dev/null 2>&1
   xcrun simctl terminate "$SIMID" com.lowercaselabs.void 2>/dev/null
   xcodebuild test-without-building -project TheVoid.xcodeproj -scheme TheVoid -destination "id=$SIMID" -derivedDataPath build/sim \
-    -parallel-testing-enabled NO -disable-concurrent-destination-testing "$@" > build/test.log 2>&1
+    -parallel-testing-enabled NO -disable-concurrent-destination-testing -skip-testing:TheVoidUITests/PerfTests "$@" > build/test.log 2>&1
 }
 run_tests; T=$?
 if [ $T -ne 0 ] && grep -q "failed preflight checks" build/test.log; then   # simulator wedged: reboot once and retry
