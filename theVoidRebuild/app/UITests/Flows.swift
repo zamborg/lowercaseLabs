@@ -429,6 +429,37 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.scrollViews["timeline.scroll"].waitForExistence(timeout: 5))
     }
 
+    /// Regression test: tapping Share invite link on a populated Friends timeline and toggling
+    /// Rows <-> Time of day must keep the invite error message strictly above the bottom FAB.
+    func testFriendsInviteErrorClearsFABAcrossModes() {
+        let app = launch(args: ["-inMemory", "-seed", "40", "-seedFriends", "-openTimeline"])
+        XCTAssertTrue(app.scrollViews["timeline.scroll"].waitForExistence(timeout: 5))
+        let fab = app.buttons["timeline.new"]
+        XCTAssertTrue(fab.waitForExistence(timeout: 3))
+
+        app.buttons["timeline.segment.friends"].tap()
+        let invite = app.buttons["friends.invite"]
+        XCTAssertTrue(invite.waitForExistence(timeout: 5))
+        invite.tap()
+
+        let errorText = app.staticTexts["Friends aren't available in this build."]
+        XCTAssertTrue(errorText.waitForExistence(timeout: 4), "Expected FIX1 disabled-build invite error")
+        XCTAssertLessThan(
+            errorText.frame.maxY,
+            fab.frame.minY,
+            "Friends invite error (\(errorText.frame)) overlaps FAB (\(fab.frame)) in Rows mode"
+        )
+
+        app.buttons["timeline.mode"].tap()
+        XCTAssertTrue(app.staticTexts["6 am"].waitForExistence(timeout: 3))
+        XCTAssertTrue(errorText.waitForExistence(timeout: 3))
+        XCTAssertLessThan(
+            errorText.frame.maxY,
+            fab.frame.minY,
+            "Friends invite error (\(errorText.frame)) overlaps FAB (\(fab.frame)) in Time-of-day mode"
+        )
+    }
+
     /// Regression test: -openTimeline with 2,000 seeded dots has the newest seeded dot visible
     /// and hittable at launch in BOTH Rows and Time-of-day views (never blank), and stays on
     /// timeline.scroll for 5s without bouncing back to input.
