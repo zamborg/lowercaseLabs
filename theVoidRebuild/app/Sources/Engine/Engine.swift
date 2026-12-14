@@ -1,5 +1,7 @@
 import SwiftUI
 import SwiftData
+import CloudKit
+import OSLog
 
 // CONTRACT between engine (Sol) and UI (Neon). The lead owns the signatures in this
 // file; change them only by agreement (shepherd send). Sol owns the bodies.
@@ -26,6 +28,10 @@ struct FriendSummary: Identifiable, Sendable, Hashable {
 @MainActor @Observable
 final class Engine {
     let container: ModelContainer
+    private let friendSync: FriendSync
+    private let friendsEnabled: Bool
+    private var dotTask: Task<Void, Never>?
+    private let log = Logger(subsystem: "com.lowercaselabs.void", category: "Engine")
 
     /// Friends and their dots, newest last. Empty offline or with no iCloud.
     private(set) var friends: [FriendSummary] = []
@@ -34,6 +40,13 @@ final class Engine {
     init() {
         let options = EngineLaunchOptions(arguments: ProcessInfo.processInfo.arguments)
         container = EngineStore.make(inMemory: options.inMemory)
+        #if targetEnvironment(simulator)
+        friendsEnabled = false
+        #else
+        friendsEnabled = !options.inMemory && !options.seedFriends
+        #endif
+        let queueURL = options.inMemory || options.seedFriends ? nil : URL.applicationSupportDirectory.appending(path: "DotOutbox.json")
+        friendSync = FriendSync(enabled: friendsEnabled, outboxURL: queueURL)
         if let count = options.seedCount {
             try? EngineFixtures.seed(count: count, into: container.mainContext)
         }
@@ -44,19 +57,61 @@ final class Engine {
 
     /// Call after a check-in is inserted or edited (text, tag or isShared changed).
     /// Publishes, updates or withdraws its SharedDot. Never blocks; never throws to the UI.
-    func didSave(_ checkIn: CheckIn) {}
+    func didSave(_ checkIn: CheckIn) {
+        let id = checkIn.id
+        let dot = SharedDotPayload.shared(checkIn)
+        enqueueDot(id: id, dot: dot)
+    }
 
     /// Call after a check-in is deleted.
-    func didDelete(id: UUID) {}
+    func didDelete(id: UUID) {
+        enqueueDot(id: id, dot: nil)
+    }
+
+    private func enqueueDot(id: UUID, dot: SharedDotPayload?) {
+        let previous = dotTask
+        dotTask = Task {
+            await previous?.value
+            await friendSync.enqueue(id: id, dot: dot)
+        }
+    }
 
     /// An invite link to send to a friend. Throws when offline / no iCloud account.
-    func makeInvite() async throws -> URL { throw URLError(.notConnectedToInternet) }
+    func makeInvite() async throws -> URL {
+        try await friendSync.makeInvite(displayName: displayName)
+    }
 
     /// Incoming invite links (and CKShare metadata routed here by the app delegate).
-    func handle(url: URL) {}
+    func handle(url: URL) {
+        guard friendsEnabled, FriendSync.isShareURL(url) else { return }
+        Task {
+            do {
+                try await friendSync.accept(url: url, displayName: displayName)
+                await refreshFriends()
+            } catch { log.info("Invite acceptance deferred: \(error.localizedDescription)") }
+        }
+    }
+
+    func acceptShare(_ metadata: CKShare.Metadata) async {
+        guard friendsEnabled else { return }
+        do {
+            try await friendSync.accept(metadata: metadata, displayName: displayName)
+            await refreshFriends()
+        } catch { log.info("Share acceptance deferred: \(error.localizedDescription)") }
+    }
 
     /// Pull friends' dots now (pull-to-refresh, foregrounding).
-    func refreshFriends() async {}
+    func refreshFriends() async {
+        guard friendsEnabled else { return }
+        await dotTask?.value
+        do {
+            let entries = try container.mainContext.fetch(FetchDescriptor<CheckIn>(predicate: #Predicate { $0.isShared }))
+            let shared = entries.compactMap { SharedDotPayload.shared($0) }
+            let snapshot = try await friendSync.refresh(shared: shared, displayName: displayName)
+            friends = snapshot.friends
+            friendDots = snapshot.dots
+        } catch { log.info("Friends unavailable; journal remains local: \(error.localizedDescription)") }
+    }
 
     /// Display name friends see. Stored locally and in the shared zone.
     var displayName: String {

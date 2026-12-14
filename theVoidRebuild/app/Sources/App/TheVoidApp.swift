@@ -46,17 +46,18 @@ struct TheVoidApp: App {
 final class VoidAppBridge {
     static let shared = VoidAppBridge()
     private(set) weak var engine: Engine?
-    private var pendingShareURLs: [URL] = []
+    private var pendingShareMetadata: [CKShare.Metadata] = []
 
     func attach(engine: Engine) {
         self.engine = engine
-        if !pendingShareURLs.isEmpty {
-            let urls = pendingShareURLs
-            pendingShareURLs.removeAll()
-            for url in urls {
-                engine.handle(url: url)
-            }
+        let pending = pendingShareMetadata
+        pendingShareMetadata.removeAll()
+        for metadata in pending { Task { await engine.acceptShare(metadata) } }
+        #if !targetEnvironment(simulator)
+        if !ProcessInfo.processInfo.arguments.contains("-inMemory") {
+            UIApplication.shared.registerForRemoteNotifications()
         }
+        #endif
     }
 
     func handleRemoteNotification() async {
@@ -64,15 +65,8 @@ final class VoidAppBridge {
     }
 
     func handleShareMetadata(_ metadata: CKShare.Metadata) {
-        // Routes CKShare URL immediately; will also route directly to `engine.acceptShare(_:)`
-        // once Sol lands the CloudKit acceptance signature on Engine.
-        if let url = metadata.share.url {
-            if let engine {
-                engine.handle(url: url)
-            } else {
-                pendingShareURLs.append(url)
-            }
-        }
+        if let engine { Task { await engine.acceptShare(metadata) } }
+        else { pendingShareMetadata.append(metadata) }
     }
 }
 
@@ -97,6 +91,12 @@ final class VoidAppDelegate: NSObject, UIApplicationDelegate {
 }
 
 final class VoidSceneDelegate: NSObject, UIWindowSceneDelegate {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        if let metadata = connectionOptions.cloudKitShareMetadata {
+            VoidAppBridge.shared.handleShareMetadata(metadata)
+        }
+    }
+
     func windowScene(
         _ windowScene: UIWindowScene,
         userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata

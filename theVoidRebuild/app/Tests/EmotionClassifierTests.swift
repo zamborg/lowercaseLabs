@@ -70,7 +70,9 @@ final class EmotionClassifierTests: XCTestCase {
         XCTAssertEqual(tokenizer.encode("你好, world"), [0, 47856, 21402, 48975, 10809, 6, 232, 2])
         XCTAssertEqual(tokenizer.encode("😊"), [0, 18636, 27969, 2])
         XCTAssertEqual(tokenizer.encode("unbelievably exhausted"), [0, 879, 8494, 18421, 4735, 17067, 2])
-        XCTAssertEqual(tokenizer.encode(String(repeating: "hello ", count: 1000)).count, 96)
+        let long = tokenizer.encode(String(repeating: "hello ", count: 1000))
+        XCTAssertEqual(long.count, 96)
+        XCTAssertEqual(long.last, 2)
     }
 
     private func milliseconds(_ duration: Duration) -> Double {
