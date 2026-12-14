@@ -55,9 +55,43 @@ cannot prove these paths because it has no signed CloudKit entitlement/account.
 The management token proves schema operations only. The sharing milestone is
 implemented and locally verified; its real-account flow remains unverified.
 
-Production step for Zubin (after two-account development flows pass): open
-CloudKit Console, select iCloud.com.lowercaseLabs.void, Development → Schema →
-Deploy Schema Changes, review SharedDot, FriendProfile, Invite, InviteClaim and
-the actual SwiftData-generated CheckIn schema, then deploy to Production. The
-SwiftData schema must first be initialized by a signed development app with an
-iCloud account; schema import here covers friends types, not that runtime step.
+SwiftData development schema derivation (2026-12-13)
+
+The actual Core/CheckIn.swift, Feelings.swift and PadColor.swift were compiled
+with cloudkit/dump-model.swift on this Mac. It calls the public
+`NSManagedObjectModel.makeManagedObjectModel(for: [CheckIn.self])` API; it does
+not hand-copy the Swift source into a different model. Raw output is checked in
+as checkin-managed-model.json. The same model shape is asserted by SchemaTests
+on iOS 26.5 simulator, guarding against a future model change silently missing
+from the deployed schema.
+
+Reproduce the model and derived record definition from the project root:
+
+    xcrun swiftc -parse-as-library -module-name VoidSchemaDump \
+      app/Sources/Core/CheckIn.swift app/Sources/Core/Feelings.swift \
+      app/Sources/Core/PadColor.swift cloudkit/dump-model.swift \
+      -o /tmp/void-dump-model
+    /tmp/void-dump-model > cloudkit/checkin-managed-model.json
+    python3 cloudkit/derive-checkin-schema.py
+
+The mapper follows Apple's [Core Data record mapping documentation](https://developer.apple.com/documentation/coredata/reading-cloudkit-records-for-core-data):
+the CheckIn entity becomes CD_CheckIn, with CD_entityName and CD_ fields. Observed
+NSAttributeType values map to timestamp (createdAt), double (energy/pleasantness),
+string (UUID id/text), int64 (isShared/mlSuggested), and bytes (words transformable,
+NSSecureUnarchiveFromData). Variable-length text and words get _ckAsset fields;
+UUID is a fixed UUID attribute, so it does not. There are no relationships or
+inheritance and no additional CDMR record type. Query/sort indexes were added for
+scalar fields and entityName; these indexes are schema choices, not inferred
+runtime requirements. The CD_CheckIn definition was appended to development.ckdb,
+validated/imported with cktool, then server-exported as development-imported.ckdb.
+
+This is derived schema evidence, not a signed CloudKit export run. A signed
+physical-device development run should later confirm Core Data mirroring and
+field serialization against this schema, especially transformable/asset handling.
+No signed development/device sync or production sync was run.
+
+Production step for Zubin: open CloudKit Console, select
+iCloud.com.lowercaseLabs.void → Development → Schema → Deploy Schema Changes.
+Review CD_CheckIn, SharedDot, FriendProfile, Invite and InviteClaim, retain the
+existing legacy types, and deploy to Production. TestFlight uses Production.
+This exact click remains Zubin's action; no production deployment was attempted.

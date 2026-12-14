@@ -1,0 +1,83 @@
+[
+  {
+    "attributes" : [
+      {
+        "class" : "NSDate",
+        "externalBinary" : false,
+        "name" : "createdAt",
+        "optional" : false,
+        "transformer" : "",
+        "transient" : false,
+        "type" : 900
+      },
+      {
+        "class" : "NSNumber",
+        "externalBinary" : false,
+        "name" : "energy",
+        "optional" : false,
+        "transformer" : "",
+        "transient" : false,
+        "type" : 500
+      },
+      {
+        "class" : "NSUUID",
+        "externalBinary" : false,
+        "name" : "id",
+        "optional" : false,
+        "transformer" : "",
+        "transient" : false,
+        "type" : 1100
+      },
+      {
+        "class" : "NSNumber",
+        "externalBinary" : false,
+        "name" : "isShared",
+        "optional" : false,
+        "transformer" : "",
+        "transient" : false,
+        "type" : 800
+      },
+      {
+        "class" : "NSNumber",
+        "externalBinary" : false,
+        "name" : "mlSuggested",
+        "optional" : false,
+        "transformer" : "",
+        "transient" : false,
+        "type" : 800
+      },
+      {
+        "class" : "NSNumber",
+        "externalBinary" : false,
+        "name" : "pleasantness",
+        "optional" : false,
+        "transformer" : "",
+        "transient" : false,
+        "type" : 500
+      },
+      {
+        "class" : "NSString",
+        "externalBinary" : false,
+        "name" : "text",
+        "optional" : false,
+        "transformer" : "",
+        "transient" : false,
+        "type" : 700
+      },
+      {
+        "class" : "",
+        "externalBinary" : false,
+        "name" : "words",
+        "optional" : false,
+        "transformer" : "NSSecureUnarchiveFromData",
+        "transient" : false,
+        "type" : 1800
+      }
+    ],
+    "class" : "NSManagedObject",
+    "name" : "CheckIn",
+    "relationships" : [
+
+    ]
+  }
+]
