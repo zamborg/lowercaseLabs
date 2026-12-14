@@ -60,20 +60,22 @@ struct EngineLaunchOptions {
 }
 
 @MainActor enum EngineFixtures {
-    // A fixed date and PRNG make screenshots, tests and repeated launches identical.
-    static let referenceDate = Date(timeIntervalSince1970: 1_795_737_600)
+    // Fixed RNG and start of today give identical fixtures within each calendar day.
+    static var referenceDate: Date { Calendar.current.startOfDay(for: Date()) }
 
     static func seed(count: Int, into context: ModelContext) throws {
         guard try context.fetchCount(FetchDescriptor<CheckIn>()) == 0 else { return }
         var random = FixedRandom(state: 0x564f4944)
         for index in 0..<count {
             let word = Feelings.all[Int(random.next() % UInt64(Feelings.all.count))]
-            let offset = Double(random.next() % (365 * 24 * 3600))
+            let offset = index < 12 ? Double(index * 7200) : Double(random.next() % (365 * 24 * 3600))
+            let anchor = referenceDate.addingTimeInterval(6 * 3600)
+            let words = index % 5 < 2 ? [word.name, Feelings.all.first { $0.point.quadrant != word.point.quadrant && $0.point.distance(to: word.point) > 0.7 }!.name] : (index % 3 == 0 ? [] : [word.name])
             let id = UUID(uuidString: String(format: "00000000-0000-4000-8000-%012x", index + 1))!
-            context.insert(CheckIn(id: id, createdAt: referenceDate.addingTimeInterval(-offset),
+            context.insert(CheckIn(id: id, createdAt: min(Date(), anchor).addingTimeInterval(-offset),
                 text: index % 4 == 0 ? "" : "A moment feeling \(word.name).",
                 energy: word.point.energy, pleasantness: word.point.pleasantness,
-                words: index % 3 == 0 ? [] : [word.name], isShared: index % 5 == 0))
+                words: words, isShared: index % 5 == 0))
         }
         try context.save()
     }
@@ -87,7 +89,7 @@ struct EngineLaunchOptions {
             let word = Feelings.all[Int(random.next() % UInt64(Feelings.all.count))]
             let hour = referenceDate.addingTimeInterval(-Double(random.next() % (24 * 90)) * 3600)
             dots.append(FriendDot(id: "fixture-dot-\(index)", friendID: friends[index % friends.count].id,
-                             hour: hour, colors: [PadColor.lab(word.point)]))
+                             hour: hour, colors: PadColor.stops(point: word.point, words: index % 5 < 2 ? [Feelings.all.first { $0.point.quadrant != word.point.quadrant && $0.point.distance(to: word.point) > 0.7 }!.name] : [])))
         }
         dots.sort { $0.hour == $1.hour ? $0.id < $1.id : $0.hour < $1.hour }
         return (friends, dots)
