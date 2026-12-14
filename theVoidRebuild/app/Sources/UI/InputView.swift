@@ -4,22 +4,106 @@ import UIKit
 
 /// Screen 1: Check-in input.
 /// Opens directly with keyboard up and cursor in the field (< 400 ms warm launch target).
+@MainActor
+protocol DictationControlling: AnyObject {
+    var isListening: Bool { get }
+    var isFinishing: Bool { get }
+    var desiredSelection: NSRange { get }
+    var hintMessage: String? { get }
+
+    func toggle(
+        currentText: String,
+        selection: NSRange,
+        applyEdit: @escaping (_ range: NSRange, _ replacement: String) -> Void
+    )
+    func stop()
+    func finish() async
+    func cancel()
+    func noteUserEdit(range: NSRange, replacementLength: Int)
+    func noteUserEdit(range: NSRange, replacement: String)
+}
+
+extension DictationController: DictationControlling {}
+
+@MainActor
+final class InputControlHandle {
+    struct Entry {
+        var isEnabled: Bool
+        var trigger: () -> Void
+    }
+
+    private var entries: [String: Entry] = [:]
+
+    func update(id: String, isEnabled: Bool, trigger: @escaping () -> Void) {
+        entries[id] = Entry(isEnabled: isEnabled, trigger: trigger)
+    }
+
+    func isEnabled(_ id: String) -> Bool? {
+        entries[id]?.isEnabled
+    }
+
+    @discardableResult
+    func tap(_ id: String) -> Bool {
+        guard let entry = entries[id], entry.isEnabled else { return false }
+        entry.trigger()
+        return true
+    }
+}
+
+private struct ProbeButtonStyle<Base: ButtonStyle>: PrimitiveButtonStyle {
+    let base: Base
+    let id: String
+    let handle: InputControlHandle?
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        handle?.update(id: id, isEnabled: isEnabled, trigger: configuration.trigger)
+        return Button(action: configuration.trigger) {
+            configuration.label
+        }
+        .buttonStyle(base)
+    }
+}
+
 struct InputView: View {
     @Binding var text: String
     let isEditing: Bool
     let focusNonce: Int
     var autoFocus: Bool = true
+    var controlHandle: InputControlHandle? = nil
     var onInputReady: () -> Void = {}
     let onDone: () -> Void
     let onOpenTimeline: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dictation = DictationController()
+    @State private var dictation: any DictationControlling
     @State private var selection = NSRange(location: 0, length: 0)
     @State private var externalEditRequest: ExternalTextEdit?
     @State private var now = VoidClock.now
     @State private var breathe = false
+
+    init(
+        text: Binding<String>,
+        isEditing: Bool,
+        focusNonce: Int,
+        autoFocus: Bool = true,
+        dictation: (any DictationControlling)? = nil,
+        controlHandle: InputControlHandle? = nil,
+        onInputReady: @escaping () -> Void = {},
+        onDone: @escaping () -> Void,
+        onOpenTimeline: @escaping () -> Void
+    ) {
+        self._text = text
+        self.isEditing = isEditing
+        self.focusNonce = focusNonce
+        self.autoFocus = autoFocus
+        self._dictation = State(initialValue: dictation ?? DictationController())
+        self.controlHandle = controlHandle
+        self.onInputReady = onInputReady
+        self.onDone = onDone
+        self.onOpenTimeline = onOpenTimeline
+    }
 
     private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
 
@@ -77,7 +161,7 @@ struct InputView: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(VoidPressStyle.round)
+            .buttonStyle(ProbeButtonStyle(base: VoidPressStyle.round, id: "input.toTimeline", handle: controlHandle))
             .accessibilityLabel(isEditing ? "Cancel edit" : "Timeline")
             .accessibilityIdentifier("input.toTimeline")
 
@@ -127,7 +211,7 @@ struct InputView: View {
                 }
                 .frame(width: 64, height: 64)
             }
-            .buttonStyle(VoidPressStyle.round)
+            .buttonStyle(ProbeButtonStyle(base: VoidPressStyle.round, id: "input.mic", handle: controlHandle))
             .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Dictate")
             .accessibilityIdentifier("input.mic")
             .onChange(of: dictation.isListening) { _, listening in
@@ -145,7 +229,7 @@ struct InputView: View {
                     .frame(height: 56)
                     .background(palette.ink, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             }
-            .buttonStyle(VoidPressStyle.pill)
+            .buttonStyle(ProbeButtonStyle(base: VoidPressStyle.pill, id: "input.done", handle: controlHandle))
             .accessibilityIdentifier("input.done")
         }
         .padding(.horizontal, 20)
