@@ -464,7 +464,17 @@ private final class DictationLifecycleObserver: @unchecked Sendable {
     init(_ stopped: @escaping @Sendable () -> Void) {
         tokens = [UIApplication.didEnterBackgroundNotification, AVAudioSession.interruptionNotification,
                   AVAudioSession.routeChangeNotification].map { name in
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in stopped() }
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { notification in
+                if name == AVAudioSession.routeChangeNotification {
+                    guard let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                          let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+                          [.oldDeviceUnavailable, .newDeviceAvailable, .noSuitableRouteForCategory, .routeConfigurationChange].contains(reason) else { return }
+                }
+                if name == AVAudioSession.interruptionNotification,
+                   let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                   raw != AVAudioSession.InterruptionType.began.rawValue { return }
+                stopped()
+            }
         }
     }
     deinit { for token in tokens { NotificationCenter.default.removeObserver(token) } }
