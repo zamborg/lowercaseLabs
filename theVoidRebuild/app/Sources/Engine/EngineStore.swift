@@ -25,6 +25,8 @@ struct EngineLaunchOptions {
     private static let log = Logger(subsystem: "com.lowercaselabs.void", category: "Store")
 
     static func make(inMemory: Bool, url: URL? = nil) -> ModelContainer {
+        LaunchTiming.mark("store.open.start")
+        defer { LaunchTiming.mark("store.open.end") }
         let schema = Schema([CheckIn.self])
         if inMemory {
             // A failed in-memory container means SwiftData itself cannot run. There is no

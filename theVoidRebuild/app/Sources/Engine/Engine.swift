@@ -48,12 +48,15 @@ final class Engine {
         #endif
         let queueURL = options.inMemory || options.seedFriends ? nil : URL.applicationSupportDirectory.appending(path: "DotOutbox.json")
         friendSync = FriendSync(enabled: friendsEnabled, outboxURL: queueURL)
+        LaunchTiming.mark("seed.start")
         if let count = options.seedCount {
             try? EngineFixtures.seed(count: count, into: container.mainContext)
         }
         if options.seedFriends {
             (friends, friendDots) = EngineFixtures.friends()
         }
+        LaunchTiming.mark("seed.end")
+        LaunchTiming.mark("engine.init.end")
     }
 
     /// Call after a check-in is inserted or edited (text, tag or isShared changed).
@@ -130,6 +133,10 @@ final class Engine {
     /// the text is empty, the model is unsure, or 300 ms pass. Never call on the launch path.
     nonisolated func suggest(for text: String) async -> Suggestion? {
         guard !ProcessInfo.processInfo.arguments.contains("-noClassifier") else { return nil }
+        let log = OSLog(subsystem: "com.lowercaselabs.void", category: .pointsOfInterest)
+        let signpost = OSSignpostID(log: log)
+        os_signpost(.begin, log: log, name: "ClassifyCheckIn", signpostID: signpost)
+        defer { os_signpost(.end, log: log, name: "ClassifyCheckIn", signpostID: signpost) }
         return await EmotionClassifier.shared.suggest(text)
     }
 }
