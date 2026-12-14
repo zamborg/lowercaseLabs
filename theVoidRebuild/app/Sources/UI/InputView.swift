@@ -124,6 +124,7 @@ struct InputView: View {
                 },
                 onInputReady: {
                     InputReadySignpost.emitOnce()
+                    DictationController.warmUpIfAuthorized()
                     onInputReady()
                 }
             )
