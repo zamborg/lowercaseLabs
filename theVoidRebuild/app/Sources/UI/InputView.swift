@@ -1,0 +1,430 @@
+import OSLog
+import SwiftUI
+import UIKit
+
+/// Screen 1: Check-in input.
+/// Opens directly with keyboard up and cursor in the field (< 400 ms warm launch target).
+struct InputView: View {
+    @Binding var text: String
+    let isEditing: Bool
+    let focusNonce: Int
+    let onDone: () -> Void
+    let onOpenTimeline: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dictation = DictationController()
+    @State private var selection = NSRange(location: 0, length: 0)
+    @State private var externalEditRequest: ExternalTextEdit?
+    @State private var now = Date()
+    @State private var breathe = false
+
+    private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+
+            VoidTextEditor(
+                text: $text,
+                selection: $selection,
+                externalEdit: $externalEditRequest,
+                focusNonce: focusNonce,
+                palette: palette,
+                onUserEdit: { range, replacementLength in
+                    dictation.noteUserEdit(range: range, replacementLength: replacementLength)
+                },
+                onInputReady: {
+                    InputReadySignpost.emitOnce()
+                }
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if let hint = dictation.hintMessage, !hint.isEmpty {
+                Text(hint)
+                    .font(.system(size: 13))
+                    .foregroundStyle(palette.mute)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 10)
+            }
+
+            bottomControls
+        }
+        .background(palette.bg.ignoresSafeArea())
+        .onAppear {
+            now = Date()
+        }
+        .onDisappear {
+            if dictation.isListening {
+                dictation.stop()
+            }
+        }
+    }
+
+    private var topBar: some View {
+        HStack {
+            Button {
+                dictation.stop()
+                onOpenTimeline()
+            } label: {
+                TimelineTriangleIcon()
+                    .foregroundStyle(palette.mute)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(VoidPressStyle.round)
+            .accessibilityLabel(isEditing ? "Cancel edit" : "Timeline")
+            .accessibilityIdentifier("input.toTimeline")
+
+            Spacer()
+
+            Text(isEditing ? "Editing check-in" : VoidDates.inputHeader(now))
+                .font(.system(size: 14))
+                .foregroundStyle(palette.faint)
+                .lineLimit(1)
+
+            Spacer()
+
+            Color.clear.frame(width: 44, height: 44)
+        }
+        .frame(height: 44)
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+    }
+
+    private var bottomControls: some View {
+        HStack(spacing: 14) {
+            Button {
+                dictation.toggle(currentText: text, selection: selection) { range, replacement in
+                    externalEditRequest = ExternalTextEdit(range: range, replacement: replacement)
+                }
+            } label: {
+                ZStack {
+                    if dictation.isListening {
+                        Circle()
+                            .stroke(palette.ink, lineWidth: 2)
+                            .frame(width: 64, height: 64)
+                            .scaleEffect(breathe && !reduceMotion ? 1.22 : 1.0)
+                            .opacity(breathe && !reduceMotion ? 0 : 0.65)
+                            .animation(
+                                reduceMotion ? nil : .easeOut(duration: 1.3).repeatForever(autoreverses: false),
+                                value: breathe
+                            )
+                    }
+
+                    Circle()
+                        .fill(dictation.isListening ? palette.ink : palette.soft2)
+                        .frame(width: 64, height: 64)
+
+                    Image(systemName: dictation.isListening ? "stop.fill" : "mic.fill")
+                        .font(.system(size: dictation.isListening ? 20 : 22, weight: .medium))
+                        .foregroundStyle(dictation.isListening ? palette.bg : palette.ink)
+                }
+                .frame(width: 64, height: 64)
+            }
+            .buttonStyle(VoidPressStyle.round)
+            .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Dictate")
+            .accessibilityIdentifier("input.mic")
+            .onChange(of: dictation.isListening) { _, listening in
+                breathe = listening
+            }
+
+            Button {
+                dictation.stop()
+                onDone()
+            } label: {
+                Text("Done")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(palette.bg)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 56)
+                    .background(palette.ink, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            }
+            .buttonStyle(VoidPressStyle.pill)
+            .accessibilityIdentifier("input.done")
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 14)
+    }
+}
+
+// MARK: - Three-dot triangle icon (PROTOTYPE.md Screen 1)
+
+private struct TimelineTriangleIcon: View {
+    var body: some View {
+        Canvas { context, size in
+            let r: CGFloat = 2.6
+            let cx = size.width / 2
+            let cy = size.height / 2
+            let pts = [
+                CGPoint(x: cx, y: cy - 5.0),
+                CGPoint(x: cx - 5.4, y: cy + 4.2),
+                CGPoint(x: cx + 5.4, y: cy + 4.2)
+            ]
+            for pt in pts {
+                let rect = CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)
+                context.fill(Path(ellipseIn: rect), with: .foreground)
+            }
+        }
+        .frame(width: 24, height: 24)
+    }
+}
+
+// MARK: - Signpost (shared-contract.md)
+
+@MainActor
+enum InputReadySignpost {
+    private static let log = OSLog(subsystem: "com.lowercaselabs.void", category: .pointsOfInterest)
+    private static var hasEmitted = false
+
+    static func emitOnce() {
+        guard !hasEmitted else { return }
+        hasEmitted = true
+        os_signpost(.event, log: log, name: "InputReady")
+    }
+}
+
+// MARK: - Instant-Focus UITextView
+
+struct ExternalTextEdit: Equatable {
+    let id = UUID()
+    let range: NSRange
+    let replacement: String
+}
+
+private struct VoidTextEditor: UIViewRepresentable {
+    @Binding var text: String
+    @Binding var selection: NSRange
+    @Binding var externalEdit: ExternalTextEdit?
+    let focusNonce: Int
+    let palette: VoidPalette
+    let onUserEdit: (_ range: NSRange, _ replacementLength: Int) -> Void
+    let onInputReady: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIView(context: Context) -> FocusTextView {
+        let tv = FocusTextView()
+        tv.delegate = context.coordinator
+        tv.backgroundColor = .clear
+        tv.textContainerInset = UIEdgeInsets(top: 12, left: 22, bottom: 16, right: 22)
+        tv.textContainer.lineFragmentPadding = 0
+        tv.keyboardDismissMode = .interactive
+        tv.alwaysBounceVertical = true
+        tv.autocapitalizationType = .sentences
+        tv.autocorrectionType = .yes
+        tv.accessibilityIdentifier = "input.text"
+        tv.accessibilityLabel = "How are you, right now?"
+        tv.onMovedToWindow = { [weak tv] in
+            guard let tv else { return }
+            if !tv.isFirstResponder {
+                tv.becomeFirstResponder()
+            }
+        }
+
+        context.coordinator.textView = tv
+        context.coordinator.lastFocusNonce = focusNonce
+        context.coordinator.applyStyle(to: tv, palette: palette)
+        context.coordinator.setText(text, in: tv, palette: palette)
+        context.coordinator.observeKeyboard()
+        return tv
+    }
+
+    func updateUIView(_ tv: FocusTextView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.applyStyle(to: tv, palette: palette)
+
+        if let edit = externalEdit, edit.id != context.coordinator.lastExternalEditID {
+            context.coordinator.lastExternalEditID = edit.id
+            context.coordinator.applyExternalEdit(edit, in: tv, palette: palette)
+            DispatchQueue.main.async {
+                if self.externalEdit?.id == edit.id {
+                    self.externalEdit = nil
+                }
+            }
+        } else if tv.text != text && !context.coordinator.isUpdatingBinding {
+            context.coordinator.setText(text, in: tv, palette: palette)
+        }
+
+        if context.coordinator.lastFocusNonce != focusNonce {
+            context.coordinator.lastFocusNonce = focusNonce
+            if !tv.isFirstResponder {
+                tv.becomeFirstResponder()
+            }
+            let len = (tv.text as NSString).length
+            tv.selectedRange = NSRange(location: len, length: 0)
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var parent: VoidTextEditor
+        weak var textView: FocusTextView?
+        var lastFocusNonce: Int = 0
+        var lastExternalEditID: UUID?
+        var isUpdatingBinding = false
+        private var keyboardWillShowSeen = false
+        private var didEmitReady = false
+
+        init(parent: VoidTextEditor) {
+            self.parent = parent
+        }
+
+        deinit {
+            NotificationCenter.default.removeObserver(self)
+        }
+
+        func observeKeyboard() {
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(handleKeyboardWillShow),
+                name: UIResponder.keyboardWillShowNotification,
+                object: nil
+            )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(handleKeyboardDidShow),
+                name: UIResponder.keyboardDidShowNotification,
+                object: nil
+            )
+        }
+
+        @objc private func handleKeyboardWillShow() {
+            keyboardWillShowSeen = true
+        }
+
+        @objc private func handleKeyboardDidShow() {
+            checkInputReady()
+        }
+
+        func checkInputReady() {
+            guard !didEmitReady, let tv = textView, tv.isFirstResponder else { return }
+            didEmitReady = true
+            parent.onInputReady()
+        }
+
+        private func textAttributes(for palette: VoidPalette) -> [NSAttributedString.Key: Any] {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineHeightMultiple = 1.35
+            let inkColor: UIColor = palette.isDark ? UIColor(hex: 0xecebf0) : UIColor(hex: 0x1d1c20)
+            return [
+                .font: UIFont.systemFont(ofSize: 25, weight: .medium),
+                .foregroundColor: inkColor,
+                .paragraphStyle: paragraph
+            ]
+        }
+
+        func applyStyle(to tv: FocusTextView, palette: VoidPalette) {
+            let inkColor: UIColor = palette.isDark ? UIColor(hex: 0xecebf0) : UIColor(hex: 0x1d1c20)
+            let faintColor: UIColor = inkColor.withAlphaComponent(palette.isDark ? 0.28 : 0.30)
+            tv.tintColor = inkColor
+            tv.keyboardAppearance = palette.isDark ? .dark : .light
+            tv.typingAttributes = textAttributes(for: palette)
+            tv.placeholderLabel.textColor = faintColor
+            tv.placeholderLabel.isHidden = !tv.text.isEmpty
+            tv.textColor = inkColor
+        }
+
+        func setText(_ newText: String, in tv: FocusTextView, palette: VoidPalette) {
+            let attrs = textAttributes(for: palette)
+            tv.attributedText = NSAttributedString(string: newText, attributes: attrs)
+            tv.typingAttributes = attrs
+            tv.placeholderLabel.isHidden = !newText.isEmpty
+            let len = (newText as NSString).length
+            tv.selectedRange = NSRange(location: len, length: 0)
+        }
+
+        func applyExternalEdit(_ edit: ExternalTextEdit, in tv: FocusTextView, palette: VoidPalette) {
+            let current = (tv.text ?? "") as NSString
+            let safeLoc = max(0, min(edit.range.location, current.length))
+            let safeLen = max(0, min(edit.range.length, current.length - safeLoc))
+            let safeRange = NSRange(location: safeLoc, length: safeLen)
+            let updated = current.replacingCharacters(in: safeRange, with: edit.replacement)
+
+            let attrs = textAttributes(for: palette)
+            tv.attributedText = NSAttributedString(string: updated, attributes: attrs)
+            tv.typingAttributes = attrs
+            let newCursor = safeLoc + (edit.replacement as NSString).length
+            tv.selectedRange = NSRange(location: newCursor, length: 0)
+            tv.placeholderLabel.isHidden = !updated.isEmpty
+
+            isUpdatingBinding = true
+            parent.text = updated
+            parent.selection = tv.selectedRange
+            isUpdatingBinding = false
+        }
+
+        func textViewDidBeginEditing(_ textView: UITextView) {
+            // If an external hardware keyboard suppresses the software keyboard,
+            // keyboardWillShowNotification never fires; fall back only in that case.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self, !self.keyboardWillShowSeen else { return }
+                self.checkInputReady()
+            }
+        }
+
+        func textView(
+            _ textView: UITextView,
+            shouldChangeTextIn range: NSRange,
+            replacementText text: String
+        ) -> Bool {
+            parent.onUserEdit(range, (text as NSString).length)
+            return true
+        }
+
+        func textViewDidChange(_ textView: UITextView) {
+            if let tv = textView as? FocusTextView {
+                tv.placeholderLabel.isHidden = !textView.text.isEmpty
+            }
+            isUpdatingBinding = true
+            parent.text = textView.text ?? ""
+            parent.selection = textView.selectedRange
+            isUpdatingBinding = false
+        }
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            let sel = textView.selectedRange
+            if parent.selection != sel {
+                parent.selection = sel
+            }
+        }
+    }
+}
+
+private final class FocusTextView: UITextView {
+    var onMovedToWindow: (() -> Void)?
+
+    let placeholderLabel: UILabel = {
+        let label = UILabel()
+        label.text = "How are you, right now?"
+        label.font = UIFont.systemFont(ofSize: 25, weight: .medium)
+        label.numberOfLines = 0
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.isAccessibilityElement = false
+        return label
+    }()
+
+    override init(frame: CGRect, textContainer: NSTextContainer?) {
+        super.init(frame: frame, textContainer: textContainer)
+        addSubview(placeholderLabel)
+        NSLayoutConstraint.activate([
+            placeholderLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 22),
+            placeholderLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -22),
+            placeholderLabel.topAnchor.constraint(equalTo: topAnchor, constant: 12)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            onMovedToWindow?()
+        }
+    }
+}
