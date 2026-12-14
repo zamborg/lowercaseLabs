@@ -1,0 +1,15 @@
+schemaVersion: 1
+
+enabledWorkflows:
+  - simulator
+  - simulator-management
+  - ui-automation
+  - debugging
+  - utilities
+
+sessionDefaults:
+  projectPath: "./app/TheVoid.xcodeproj"
+  scheme: "TheVoid"
+  configuration: "Debug"
+  simulatorName: "Void Neon"
+  useLatestOS: true

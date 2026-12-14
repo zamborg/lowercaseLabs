@@ -11,6 +11,7 @@ struct SettingsSheet: View {
     @State private var reminderEnabled: Bool = VoidSettings.reminderEnabled
     @State private var reminderTime: Date = Self.initialReminderDate()
     @State private var reminderNote: String?
+    @State private var revertingReminder = false
 
     private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
 
@@ -50,6 +51,7 @@ struct SettingsSheet: View {
                         )
                         .font(.system(size: 17))
                         .foregroundStyle(palette.ink)
+                        .tint(palette.ink)
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .padding(.horizontal, 14)
@@ -160,6 +162,10 @@ struct SettingsSheet: View {
     }
 
     private func handleReminderToggle(_ enabled: Bool) {
+        if revertingReminder {
+            revertingReminder = false
+            return
+        }
         reminderNote = nil
         if enabled {
             let comps = Calendar.current.dateComponents([.hour, .minute], from: reminderTime)
@@ -173,6 +179,7 @@ struct SettingsSheet: View {
                     VoidSettings.reminderEnabled = true
                 } else {
                     VoidSettings.reminderEnabled = false
+                    revertingReminder = true
                     reminderEnabled = false
                     reminderNote = "Notifications are off for void. Enable them in iOS Settings."
                 }

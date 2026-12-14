@@ -280,6 +280,186 @@ final class FlowTests: XCTestCase {
         app.buttons["Done"].tap()
     }
 
+    /// Regression test: denying notification permission for Daily reminder must keep the
+    /// explanation message visible instead of erasing it when reverting the toggle.
+    func testReminderDeniedShowsExplanation() {
+        let app = launch(args: ["-inMemory", "-openTimeline"])
+        XCTAssertTrue(app.buttons["timeline.settings"].waitForExistence(timeout: 5))
+        app.buttons["timeline.settings"].tap()
+
+        let reminderSwitch = app.switches["settings.reminder"]
+        XCTAssertTrue(reminderSwitch.waitForExistence(timeout: 3))
+        reminderSwitch.tap()
+
+        // If the simulator hasn't denied notifications yet, deny on the system alert.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let dontAllow = springboard.buttons["Don’t Allow"].exists
+            ? springboard.buttons["Don’t Allow"]
+            : springboard.buttons["Don't Allow"]
+        if dontAllow.waitForExistence(timeout: 2) {
+            dontAllow.tap()
+        }
+
+        let explanation = app.staticTexts["Notifications are off for void. Enable them in iOS Settings."]
+        XCTAssertTrue(
+            explanation.waitForExistence(timeout: 4),
+            "Denied reminder note was erased instead of staying visible"
+        )
+        XCTAssertEqual(reminderSwitch.value as? String, "0")
+    }
+
+    /// Regression test: a short timeline (< 1 screen, e.g. a user's first few days) must keep
+    /// Today's dots (in both Rows and Time of day) and the Friends invite button strictly above
+    /// the bottom FAB (never hidden behind timeline.new).
+    func testShortTimelineClearsFAB() {
+        let app = launch(args: ["-inMemory", "-seed", "3", "-openTimeline"])
+        let scroll = app.scrollViews["timeline.scroll"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        let fab = app.buttons["timeline.new"]
+        XCTAssertTrue(fab.waitForExistence(timeout: 3))
+
+        let todayDot = app.buttons["dot.00000000-0000-4000-8000-000000000001"]
+        XCTAssertTrue(todayDot.waitForExistence(timeout: 5))
+        XCTAssertLessThan(
+            todayDot.frame.maxY,
+            fab.frame.minY,
+            "Short Rows timeline dot (\(todayDot.frame)) overlaps FAB band (\(fab.frame))"
+        )
+
+        // Toggle to Time of day -> Today's strip must also stay strictly above the FAB.
+        app.buttons["timeline.mode"].tap()
+        XCTAssertTrue(app.staticTexts["6 am"].waitForExistence(timeout: 3))
+        XCTAssertTrue(todayDot.waitForExistence(timeout: 5))
+        XCTAssertLessThan(
+            todayDot.frame.maxY,
+            fab.frame.minY,
+            "Short Time-of-day timeline dot (\(todayDot.frame)) overlaps FAB band (\(fab.frame))"
+        )
+
+        // Friends with 0 friend dots -> Invite button must clear the FAB too.
+        app.buttons["timeline.segment.friends"].tap()
+        let invite = app.buttons["friends.invite"]
+        XCTAssertTrue(invite.waitForExistence(timeout: 5))
+        XCTAssertLessThan(
+            invite.frame.maxY,
+            fab.frame.minY,
+            "Short Friends invite button (\(invite.frame)) overlaps FAB band (\(fab.frame))"
+        )
+    }
+
+    /// Regression test: dragging the emotion pad thumb near any edge or corner must keep
+    /// nearby on-pad feeling labels clear of the 40pt thumb circle (never clamped behind it).
+    func testOnPadWordsNeverOverlapThumbNearEdges() {
+        let app = launch(args: ["-inMemory", "-noClassifier"])
+        let done = app.buttons["input.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+
+        let pad = app.otherElements["tag.pad"]
+        XCTAssertTrue(pad.waitForExistence(timeout: 5))
+        let thumb = app.otherElements["tag.thumb"]
+        XCTAssertTrue(thumb.waitForExistence(timeout: 3))
+
+        // Drag into each corner cluster where vocabulary words sit close to the pad edges.
+        let targets: [(String, CGVector)] = [
+            ("bottom-right", CGVector(dx: 0.88, dy: 0.88)),
+            ("top-right", CGVector(dx: 0.92, dy: 0.08)),
+            ("top-left", CGVector(dx: 0.08, dy: 0.08)),
+            ("bottom-left", CGVector(dx: 0.08, dy: 0.88)),
+        ]
+
+        for (label, target) in targets {
+            pad.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: pad.coordinate(withNormalizedOffset: target))
+            let thumbFrame = thumb.frame
+            XCTAssertGreaterThan(thumbFrame.width, 30, "Expected 40pt thumb at \(label)")
+
+            let words = pad.staticTexts.allElementsBoundByIndex
+            XCTAssertGreaterThan(words.count, 0, "Expected at least one on-pad word visible near \(label)")
+            for word in words where word.exists && !word.frame.isEmpty {
+                XCTAssertFalse(
+                    word.frame.intersects(thumbFrame),
+                    "On-pad word '\(word.label)' (\(word.frame)) overlaps thumb (\(thumbFrame)) near \(label)"
+                )
+            }
+        }
+    }
+
+    /// Regression test: selecting many feeling chips across quadrants must keep the Share toggle
+    /// and Save button pinned cleanly above the bottom safe area (never pushed off screen).
+    func testTagManyPickedChipsKeepSaveOnScreen() {
+        let app = launch(args: ["-inMemory", "-noClassifier"])
+        let done = app.buttons["input.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+
+        let pad = app.otherElements["tag.pad"]
+        XCTAssertTrue(pad.waitForExistence(timeout: 5))
+
+        let corners: [CGVector] = [
+            CGVector(dx: 0.15, dy: 0.15),
+            CGVector(dx: 0.85, dy: 0.15),
+            CGVector(dx: 0.15, dy: 0.85),
+        ]
+
+        for corner in corners {
+            pad.coordinate(withNormalizedOffset: corner).tap()
+            let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tag.word.'"))
+            var pickedHere = 0
+            for idx in 0..<chips.count where pickedHere < 3 {
+                let chip = chips.element(boundBy: idx)
+                if chip.exists && chip.isHittable && !chip.isSelected {
+                    chip.tap()
+                    pickedHere += 1
+                }
+            }
+        }
+        // Move to fourth quadrant so 5 more unpicked nearest chips join the 9 picked extras (14 total).
+        pad.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.85)).tap()
+
+        let save = app.buttons["tag.save"]
+        XCTAssertTrue(save.exists, "Save button missing after selecting many feeling chips")
+        XCTAssertTrue(save.isHittable, "Save button pushed off screen or un-hittable (\(save.frame))")
+        XCTAssertLessThanOrEqual(
+            save.frame.maxY,
+            app.frame.maxY - 34,
+            "Save button (\(save.frame)) clipped into bottom safe area / offscreen (\(app.frame))"
+        )
+        save.tap()
+        XCTAssertTrue(app.scrollViews["timeline.scroll"].waitForExistence(timeout: 5))
+    }
+
+    /// Regression test: tapping Share invite link on a populated Friends timeline and toggling
+    /// Rows <-> Time of day must keep the invite error message strictly above the bottom FAB.
+    func testFriendsInviteErrorClearsFABAcrossModes() {
+        let app = launch(args: ["-inMemory", "-seed", "40", "-seedFriends", "-openTimeline"])
+        XCTAssertTrue(app.scrollViews["timeline.scroll"].waitForExistence(timeout: 5))
+        let fab = app.buttons["timeline.new"]
+        XCTAssertTrue(fab.waitForExistence(timeout: 3))
+
+        app.buttons["timeline.segment.friends"].tap()
+        let invite = app.buttons["friends.invite"]
+        XCTAssertTrue(invite.waitForExistence(timeout: 5))
+        invite.tap()
+
+        let errorText = app.staticTexts["Friends aren't available in this build."]
+        XCTAssertTrue(errorText.waitForExistence(timeout: 4), "Expected FIX1 disabled-build invite error")
+        XCTAssertLessThan(
+            errorText.frame.maxY,
+            fab.frame.minY,
+            "Friends invite error (\(errorText.frame)) overlaps FAB (\(fab.frame)) in Rows mode"
+        )
+
+        app.buttons["timeline.mode"].tap()
+        XCTAssertTrue(app.staticTexts["6 am"].waitForExistence(timeout: 3))
+        XCTAssertTrue(errorText.waitForExistence(timeout: 3))
+        XCTAssertLessThan(
+            errorText.frame.maxY,
+            fab.frame.minY,
+            "Friends invite error (\(errorText.frame)) overlaps FAB (\(fab.frame)) in Time-of-day mode"
+        )
+    }
+
     /// Regression test: -openTimeline with 2,000 seeded dots has the newest seeded dot visible
     /// and hittable at launch in BOTH Rows and Time-of-day views (never blank), and stays on
     /// timeline.scroll for 5s without bouncing back to input.
