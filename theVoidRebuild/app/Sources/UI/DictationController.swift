@@ -206,11 +206,7 @@ import UIKit
             analyzerConverter = AudioFormatConverterBox(from: format, to: target)
             recognizerUsed = "SpeechTranscriber (on-device)"
             try await analyzer.start(inputSequence: stream)
-            firstResultDeadline = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(1500))
-                guard !Task.isCancelled, let self, self.generation == session, self.speechAnalyzer === analyzer else { return }
-                await self.fallbackToLegacy(session: session)
-            }
+            scheduleFirstResultDeadline(for: analyzer)
             resultsTask = Task { [weak self] in
                 do {
                     for try await result in transcriber.results {
@@ -230,6 +226,17 @@ import UIKit
             speechAnalyzer = nil
             await analyzer.cancelAndFinishNow()
             return false
+        }
+    }
+
+    /// nil is the no-module lifecycle seam: it exercises the same timer/fallback
+    /// without pretending that a synthetic callback is real recognition.
+    func scheduleFirstResultDeadline(for analyzer: SpeechAnalyzer?, within limit: Duration = .milliseconds(1500)) {
+        let session = generation
+        firstResultDeadline = Task { [weak self] in
+            try? await Task.sleep(for: limit)
+            guard !Task.isCancelled, let self, self.generation == session, self.speechAnalyzer === analyzer else { return }
+            await self.fallbackToLegacy(session: session)
         }
     }
 
