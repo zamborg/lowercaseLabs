@@ -5,7 +5,7 @@ import CoreML
 /// Requests are dropped while busy; typing cannot build an inference backlog.
 final class EmotionClassifier: @unchecked Sendable {
     static let shared = EmotionClassifier()
-    private let queue = DispatchQueue(label: "void.emotion", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "void.emotion", qos: .utility)
     private let lock = NSLock()
     private var busy = false
     private var model: MLModel?
@@ -13,7 +13,7 @@ final class EmotionClassifier: @unchecked Sendable {
     private var attemptedLoad = false
 
     func warmUp() {
-        queue.async { [self] in load() }
+        queue.async(qos: .utility) { [self] in load() }
     }
 
     func prepareForEvaluation() async -> Bool {
@@ -50,7 +50,7 @@ final class EmotionClassifier: @unchecked Sendable {
             DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + .milliseconds(300)) {
                 reply.finish(nil)
             }
-            queue.async { [self] in
+            queue.async(qos: .userInitiated) { [self] in
                 defer { release() }
                 // Loading is explicitly a warm-up job, never hidden inside a suggestion.
                 guard let model, let tokenizer, started.duration(to: .now) < .milliseconds(300) else {
