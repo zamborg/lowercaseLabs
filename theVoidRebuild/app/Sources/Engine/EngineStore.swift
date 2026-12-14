@@ -69,10 +69,10 @@ struct EngineLaunchOptions {
         for index in 0..<count {
             let word = Feelings.all[Int(random.next() % UInt64(Feelings.all.count))]
             let offset = index < 12 ? Double(index * 7200) : Double(random.next() % (365 * 24 * 3600))
-            let anchor = referenceDate.addingTimeInterval(6 * 3600)
+            let anchor = referenceDate
             let words = index % 5 < 2 ? [word.name, Feelings.all.first { $0.point.quadrant != word.point.quadrant && $0.point.distance(to: word.point) > 0.7 }!.name] : (index % 3 == 0 ? [] : [word.name])
             let id = UUID(uuidString: String(format: "00000000-0000-4000-8000-%012x", index + 1))!
-            context.insert(CheckIn(id: id, createdAt: min(Date(), anchor).addingTimeInterval(-offset),
+            context.insert(CheckIn(id: id, createdAt: anchor.addingTimeInterval(-offset),
                 text: index % 4 == 0 ? "" : "A moment feeling \(word.name).",
                 energy: word.point.energy, pleasantness: word.point.pleasantness,
                 words: words, isShared: index % 5 == 0))
@@ -87,7 +87,8 @@ struct EngineLaunchOptions {
         var dots: [FriendDot] = []
         for index in 0..<320 {
             let word = Feelings.all[Int(random.next() % UInt64(Feelings.all.count))]
-            let hour = referenceDate.addingTimeInterval(-Double(random.next() % (24 * 90)) * 3600)
+            let hoursBack = index < 12 ? index : Int(random.next() % (24 * 90))
+            let hour = referenceDate.addingTimeInterval(-Double(hoursBack) * 3600)
             dots.append(FriendDot(id: "fixture-dot-\(index)", friendID: friends[index % friends.count].id,
                              hour: hour, colors: PadColor.stops(point: word.point, words: index % 5 < 2 ? [Feelings.all.first { $0.point.quadrant != word.point.quadrant && $0.point.distance(to: word.point) > 0.7 }!.name] : [])))
         }
