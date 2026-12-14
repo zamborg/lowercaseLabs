@@ -48,6 +48,15 @@ final class DictationThreadingTests: XCTestCase {
         wait(for: [counted], timeout: 5)
     }
 
+
+    func testOwningSourceTapRunsOnAudioEngineQueue() async throws {
+        let (stream, continuation) = AsyncThrowingStream<DictationAudioPacket, Error>.makeStream()
+        try render { _ in DictationSourceCallback.copyingTap(continuation) }
+        continuation.finish()
+        var frames: Int64 = 0
+        for try await packet in stream { frames += Int64(packet.buffer.frameLength) }
+        XCTAssertGreaterThan(frames, 0, "No framework-delivered buffer means no audio-thread evidence")
+    }
     func testRecognitionTapRunsOnAudioEngineQueue() throws {
         let request = UncheckedSendableBox(value: SFSpeechAudioBufferRecognitionRequest())
         try render { _ in AudioThread.requestTap(request) }

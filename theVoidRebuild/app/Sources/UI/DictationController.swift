@@ -14,6 +14,8 @@ import UIKit
 
     private let suppliedSource: (any DictationAudioSource)?
     private let locale: Locale
+    private let requestMicrophonePermission: @MainActor () async -> Bool
+    private let requestSpeechPermission: @MainActor () async -> SFSpeechRecognizerAuthorizationStatus
     private var source: (any DictationAudioSource)?
     private var lifecycleObserver: DictationLifecycleObserver?
     private var activeTask: Task<Void, Never>?
@@ -46,9 +48,13 @@ import UIKit
     var useLegacyRecognizerForTesting = false
     #endif
 
-    init(audioSource: (any DictationAudioSource)? = nil, locale: Locale = .current) {
+    init(audioSource: (any DictationAudioSource)? = nil, locale: Locale = .current,
+         requestMicrophonePermission: @escaping @MainActor () async -> Bool = { await AVAudioApplication.requestRecordPermission() },
+         requestSpeechPermission: @escaping @MainActor () async -> SFSpeechRecognizerAuthorizationStatus = { await AudioThread.requestSpeechAuthorization() }) {
         suppliedSource = audioSource
         self.locale = locale
+        self.requestMicrophonePermission = requestMicrophonePermission
+        self.requestSpeechPermission = requestSpeechPermission
     }
 
     func toggle(currentText: String, selection: NSRange, applyEdit: @escaping (NSRange, String) -> Void) {
@@ -73,7 +79,7 @@ import UIKit
             let source = self.suppliedSource ?? MicrophoneDictationSource()
             self.source = source
             if source.requiresMicrophonePermission {
-                let granted = await AVAudioApplication.requestRecordPermission()
+                let granted = await self.requestMicrophonePermission()
                 guard self.valid(session) else { return }
                 guard granted else { self.fail("Microphone access is off. Enable it in Settings to dictate."); return }
             }
@@ -263,7 +269,7 @@ import UIKit
 
     private func startLegacy(session: Int) async throws {
         print("DICTATION_STAGE speechAuthorizationRequest")
-        let auth = await AudioThread.requestSpeechAuthorization()
+        let auth = await requestSpeechPermission()
         print("DICTATION_STAGE speechAuthorization=\(auth.rawValue)")
         guard generation == session, isListening || isFinishing, !Task.isCancelled else { throw CancellationError() }
         guard auth == .authorized else {

@@ -1,6 +1,7 @@
 import XCTest
 import AVFAudio
 import UIKit
+import Speech
 @testable import TheVoid
 
 final class DictationLifecycleTests: XCTestCase {
@@ -89,6 +90,34 @@ final class DictationLifecycleTests: XCTestCase {
         XCTAssertTrue(controller.isListening, "Our own setCategory during startup is not a disconnected microphone")
         controller.cancel()
     }
+
+    @MainActor func testDeniedMicrophoneCanRecoverOnTheNextTap() async {
+        let source = HoldingDictationSource(requiresMicrophonePermission: true)
+        var permitted = false
+        let controller = DictationController(audioSource: source, requestMicrophonePermission: { permitted })
+        controller.toggle(currentText: "kept", selection: NSRange(location: 4, length: 0)) { _, _ in XCTFail("Permission failure cannot edit words") }
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertFalse(controller.isListening)
+        XCTAssertTrue(controller.hintMessage?.contains("Microphone") == true)
+        permitted = true
+        controller.toggle(currentText: "kept", selection: NSRange(location: 4, length: 0)) { _, _ in }
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertTrue(controller.isListening)
+        XCTAssertNil(controller.hintMessage)
+        controller.cancel()
+    }
+
+    @MainActor func testDeniedSpeechStopsWithHintWithoutRunningRecognizer() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "dictation-short", withExtension: "wav"))
+        let controller = DictationController(audioSource: FixtureDictationSource(url: url, pace: .immediate), requestSpeechPermission: { .denied })
+        controller.useLegacyRecognizerForTesting = true
+        controller.toggle(currentText: "kept", selection: NSRange(location: 4, length: 0)) { _, _ in XCTFail("Denied speech cannot edit words") }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(controller.isListening)
+        XCTAssertFalse(controller.isFinishing)
+        XCTAssertTrue(controller.hintMessage?.contains("Speech") == true)
+        XCTAssertNil(controller.recognizerUsed)
+    }
     @MainActor private func assertLifecycleStop(_ notification: Notification.Name) async {
         let audio = HoldingDictationSource()
         let controller = DictationController(audioSource: audio)
@@ -110,7 +139,8 @@ final class DictationLifecycleTests: XCTestCase {
 
 
 @MainActor private final class HoldingDictationSource: DictationAudioSource {
-    let requiresMicrophonePermission = false
+    let requiresMicrophonePermission: Bool
+    init(requiresMicrophonePermission: Bool = false) { self.requiresMicrophonePermission = requiresMicrophonePermission }
     var stopped = false
     private var continuation: AsyncThrowingStream<DictationAudioPacket, Error>.Continuation?
     func start() throws -> AsyncThrowingStream<DictationAudioPacket, Error> {
