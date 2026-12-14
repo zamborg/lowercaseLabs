@@ -1,8 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Top-level coordinator across the three primary screens: Input, Tag, and Timeline.
-/// Launches directly into Input (unless `-openTimeline` is passed for screenshots/perf).
+/// Top-level coordinator across Input, Tag, and Timeline, plus Detail and Settings sheets.
+/// Real launches always open Input directly; `-openTimeline` opens Timeline for tests/screenshots.
 struct RootView: View {
     private enum Screen: Equatable {
         case input
@@ -10,8 +10,15 @@ struct RootView: View {
         case timeline
     }
 
+    private struct SelectedFriendDot: Identifiable {
+        let dot: FriendDot
+        let displayName: String
+        var id: String { dot.id }
+    }
+
     @Environment(Engine.self) private var engine
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var screen: Screen = ProcessInfo.processInfo.arguments.contains("-openTimeline") ? .timeline : .input
@@ -21,6 +28,20 @@ struct RootView: View {
     @State private var newlySavedID: UUID?
     @State private var timelineRevision: Int = 0
     @State private var warmedClassifier = false
+
+    // Sheets
+    @State private var selectedCheckIn: CheckIn?
+    @State private var selectedFriendDot: SelectedFriendDot?
+    @State private var showSettings = false
+
+    // Undoable delete (4-second window before committing to SwiftData + engine.didDelete)
+    @State private var pendingDeleteCheckIn: CheckIn?
+    @State private var pendingDeleteTask: Task<Void, Never>?
+
+    private var pendingDeleteIDs: Set<UUID> {
+        if let id = pendingDeleteCheckIn?.id { return [id] }
+        return []
+    }
 
     var body: some View {
         Group {
@@ -60,24 +81,73 @@ struct RootView: View {
                     }
                 )
             case .timeline:
-                TimelinePlaceholderView(
+                TimelineView(
                     newlySavedID: newlySavedID,
-                    onNewCheckIn: openFreshInput
+                    timelineRevision: timelineRevision,
+                    pendingDeleteIDs: pendingDeleteIDs,
+                    undoToastVisible: pendingDeleteCheckIn != nil,
+                    onUndoDelete: undoPendingDelete,
+                    onNewCheckIn: openFreshInput,
+                    onSelectCheckIn: { checkIn in
+                        selectedCheckIn = checkIn
+                    },
+                    onSelectFriendDot: { dot, name in
+                        selectedFriendDot = SelectedFriendDot(dot: dot, displayName: name)
+                    },
+                    onOpenSettings: {
+                        showSettings = true
+                    }
                 )
             }
         }
+        .sheet(item: $selectedCheckIn) { checkIn in
+            CheckInDetailSheet(
+                checkIn: checkIn,
+                onEdit: {
+                    selectedCheckIn = nil
+                    startEditing(checkIn)
+                },
+                onDelete: {
+                    selectedCheckIn = nil
+                    scheduleDelete(checkIn)
+                }
+            )
+        }
+        .sheet(item: $selectedFriendDot) { item in
+            FriendDotDetailSheet(dot: item.dot, displayName: item.displayName)
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsSheet()
+        }
         .task {
-            // Warm up classifier strictly AFTER the first frame so launch-to-type stays < 400 ms.
+            // Load classifier lazily strictly AFTER the first frame.
             guard !warmedClassifier else { return }
             warmedClassifier = true
             await Task.yield()
             engine.warmUpClassifier()
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                commitPendingDeleteNow()
+            }
+        }
     }
 
+    // MARK: - Navigation Actions
+
+    /// Opens a fresh, empty check-in input with the keyboard up (never pre-filled or an edit draft).
     private func openFreshInput() {
         editingCheckIn = nil
         draftText = ""
+        inputFocusNonce += 1
+        withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+            screen = .input
+        }
+    }
+
+    private func startEditing(_ checkIn: CheckIn) {
+        editingCheckIn = checkIn
+        draftText = checkIn.text
         inputFocusNonce += 1
         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
             screen = .input
@@ -116,42 +186,36 @@ struct RootView: View {
             screen = .timeline
         }
     }
-}
 
-/// Temporary minimal placeholder replaced in Slice 2 by the full TimelineView.
-private struct TimelinePlaceholderView: View {
-    let newlySavedID: UUID?
-    let onNewCheckIn: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-    @Query(sort: \CheckIn.createdAt, order: .forward) private var checkIns: [CheckIn]
+    // MARK: - Delete with 4-second Undo Window
 
-    private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
+    private func scheduleDelete(_ checkIn: CheckIn) {
+        // Commit any earlier pending delete before starting a new undo window.
+        commitPendingDeleteNow()
 
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            ScrollView {
-                LazyVStack(spacing: 12) {
-                    ForEach(checkIns, id: \.id) { c in
-                        DotView(stops: c.dotColors, seedID: c.id.uuidString, size: 28)
-                            .accessibilityIdentifier("dot.\(c.id.uuidString)")
-                    }
-                }
-                .padding(.vertical, 24)
-            }
-            .accessibilityIdentifier("timeline.scroll")
-
-            Button(action: onNewCheckIn) {
-                Image(systemName: "plus")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(palette.bg)
-                    .frame(width: 66, height: 66)
-                    .background(palette.ink, in: Circle())
-            }
-            .buttonStyle(VoidPressStyle.round)
-            .accessibilityIdentifier("timeline.new")
-            .padding(.bottom, 20)
+        pendingDeleteCheckIn = checkIn
+        pendingDeleteTask = Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            commitPendingDeleteNow()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(palette.bg.ignoresSafeArea())
+    }
+
+    private func undoPendingDelete() {
+        pendingDeleteTask?.cancel()
+        pendingDeleteTask = nil
+        pendingDeleteCheckIn = nil
+    }
+
+    private func commitPendingDeleteNow() {
+        pendingDeleteTask?.cancel()
+        pendingDeleteTask = nil
+        guard let target = pendingDeleteCheckIn else { return }
+        let deletedID = target.id
+        pendingDeleteCheckIn = nil
+        modelContext.delete(target)
+        try? modelContext.save()
+        engine.didDelete(id: deletedID)
+        timelineRevision += 1
     }
 }

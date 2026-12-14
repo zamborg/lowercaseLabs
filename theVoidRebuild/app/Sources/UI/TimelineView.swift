@@ -1,0 +1,872 @@
+import SwiftData
+import SwiftUI
+import UIKit
+
+enum TimelineViewMode: String, Equatable {
+    case rows
+    case timeOfDay
+}
+
+enum TimelineSegment: String, Equatable {
+    case you
+    case friends
+}
+
+/// Precomputed value-type dot model so scrolling 2,000 dots touches zero SwiftData faults.
+struct TimelineDotItem: Identifiable, Equatable {
+    let id: UUID
+    let stops: [OKLab]
+    let timeFraction: CGFloat
+}
+
+struct TimelineDayBucket: Identifiable, Equatable {
+    let id: Date
+    let label: String
+    let items: [TimelineDotItem]
+}
+
+struct FriendTimelineRow: Identifiable, Equatable {
+    let id: String
+    let displayName: String
+    let dots: [FriendDotItem]
+}
+
+struct FriendDotItem: Identifiable, Equatable {
+    let id: String
+    let dot: FriendDot
+    let hourFraction: CGFloat
+}
+
+struct FriendDayBucket: Identifiable, Equatable {
+    let id: Date
+    let label: String
+    let rows: [FriendTimelineRow]
+}
+
+/// Screen 3: Vertical scrubbable timeline of You | Friends dots (Rows & Time-of-day views).
+struct TimelineView: View {
+    let newlySavedID: UUID?
+    let timelineRevision: Int
+    let pendingDeleteIDs: Set<UUID>
+    let undoToastVisible: Bool
+    let onUndoDelete: () -> Void
+    let onNewCheckIn: () -> Void
+    let onSelectCheckIn: (CheckIn) -> Void
+    let onSelectFriendDot: (FriendDot, String) -> Void
+    let onOpenSettings: () -> Void
+
+    @Environment(Engine.self) private var engine
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Query(sort: \CheckIn.createdAt, order: .forward) private var checkIns: [CheckIn]
+
+    @State private var segment: TimelineSegment = .you
+    @State private var mode: TimelineViewMode = .rows
+    @State private var youDays: [TimelineDayBucket] = []
+    @State private var checkInByID: [UUID: CheckIn] = [:]
+    @State private var friendDays: [FriendDayBucket] = []
+
+    @State private var youScrollPosition = ScrollPosition(idType: Date.self)
+    @State private var friendsScrollPosition = ScrollPosition(idType: Date.self)
+    @State private var youScrubber = ScrubberState()
+    @State private var friendsScrubber = ScrubberState()
+
+    @State private var inviteLoading = false
+    @State private var inviteError: String?
+    @State private var inviteShareItem: InviteShareItem?
+    @State private var overscrollArmed = false
+    @State private var pullHaptic = UIImpactFeedbackGenerator(style: .light)
+
+    private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
+
+    var body: some View {
+        GeometryReader { geo in
+            let horizontalInset: CGFloat = 20
+            let scrubberReserve: CGFloat = 24
+            let contentWidth = max(200, geo.size.width - horizontalInset * 2 - scrubberReserve)
+
+            ZStack(alignment: .bottom) {
+                VStack(spacing: 0) {
+                    topBar
+
+                    if mode == .timeOfDay {
+                        timeOfDayHeader(
+                            leadingInset: segment == .friends ? horizontalInset + 62 : horizontalInset,
+                            trailingInset: horizontalInset + scrubberReserve
+                        )
+                    }
+
+                    ZStack(alignment: .trailing) {
+                        if segment == .you {
+                            youScrollView(contentWidth: contentWidth, trailingInset: horizontalInset + scrubberReserve)
+                        } else {
+                            friendsScrollView(contentWidth: contentWidth, trailingInset: horizontalInset + scrubberReserve)
+                        }
+
+                        activeScrubber
+                            .padding(.vertical, 16)
+                            .padding(.bottom, 86)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+
+                // Bottom overlay: Undo toast + FAB
+                VStack(spacing: 12) {
+                    if undoToastVisible {
+                        undoToast
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+
+                    fabButton
+                }
+                .padding(.bottom, 18)
+                .animation(VoidMotion.spring(reduceMotion: reduceMotion), value: undoToastVisible)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(palette.bg.ignoresSafeArea())
+        }
+        .onAppear {
+            rebuildYouBuckets()
+            rebuildFriendBuckets()
+        }
+        .onChange(of: checkIns.count) { _, _ in
+            rebuildYouBuckets()
+        }
+        .onChange(of: timelineRevision) { _, _ in
+            rebuildYouBuckets()
+        }
+        .onChange(of: pendingDeleteIDs) { _, _ in
+            rebuildYouBuckets()
+        }
+        .onChange(of: engine.friendDots) { _, _ in
+            rebuildFriendBuckets()
+        }
+        .onChange(of: engine.friends) { _, _ in
+            rebuildFriendBuckets()
+        }
+        .sheet(item: $inviteShareItem) { item in
+            ActivityShareSheet(url: item.url)
+                .presentationDetents([.medium, .large])
+        }
+    }
+
+    // MARK: - Top Bar
+
+    private var topBar: some View {
+        HStack {
+            // Left: View mode toggle showing the OTHER view's icon
+            Button {
+                withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+                    mode = (mode == .rows) ? .timeOfDay : .rows
+                }
+            } label: {
+                TimelineModeToggleIcon(showsTimeOfDayGlyph: mode == .rows)
+                    .foregroundStyle(palette.mute)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(VoidPressStyle.round)
+            .accessibilityLabel(mode == .rows ? "Switch to time of day view" : "Switch to rows view")
+            .accessibilityValue(mode == .rows ? "rows" : "timeOfDay")
+            .accessibilityIdentifier("timeline.mode")
+
+            Spacer()
+
+            // Centre: You | Friends segmented pill
+            HStack(spacing: 2) {
+                segmentButton(title: "You", value: .you, id: "timeline.segment.you")
+                segmentButton(title: "Friends", value: .friends, id: "timeline.segment.friends")
+            }
+            .padding(3)
+            .background(palette.soft, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+
+            Spacer()
+
+            // Right: Quiet settings gear
+            Button {
+                onOpenSettings()
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 18, weight: .regular))
+                    .foregroundStyle(palette.mute)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(VoidPressStyle.round)
+            .accessibilityLabel("Settings")
+            .accessibilityIdentifier("timeline.settings")
+        }
+        .frame(height: 48)
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+        .contentShape(Rectangle())
+        // Gesture 1 back to blank input: pull down on the top bar
+        .gesture(
+            DragGesture(minimumDistance: 20)
+                .onEnded { value in
+                    if value.translation.height > 44 && abs(value.translation.width) < 60 {
+                        pullHaptic.impactOccurred()
+                        onNewCheckIn()
+                    }
+                }
+        )
+    }
+
+    private func segmentButton(title: String, value: TimelineSegment, id: String) -> some View {
+        let isSelected = segment == value
+        return Button {
+            withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+                segment = value
+            }
+            if value == .friends {
+                Task { await engine.refreshFriends() }
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? palette.ink : palette.mute)
+                .padding(.horizontal, 18)
+                .frame(height: 34)
+                .background(
+                    isSelected ? palette.soft2 : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 19, style: .continuous)
+                )
+        }
+        .buttonStyle(VoidPressStyle.pill)
+        .accessibilityIdentifier(id)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func timeOfDayHeader(leadingInset: CGFloat, trailingInset: CGFloat) -> some View {
+        HStack {
+            Text("6 am")
+            Spacer()
+            Text("noon")
+            Spacer()
+            Text("midnight")
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(palette.faint)
+        .padding(.leading, leadingInset)
+        .padding(.trailing, trailingInset)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+    }
+
+    // MARK: - You Scroll View
+
+    private func youScrollView(contentWidth: CGFloat, trailingInset: CGFloat) -> some View {
+        ScrollView(.vertical) {
+            if youDays.isEmpty {
+                VStack(spacing: 8) {
+                    Text("Your dots gather here.")
+                        .font(.system(size: 15))
+                        .foregroundStyle(palette.mute)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 180)
+                .padding(.bottom, 120)
+            } else {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(youDays) { day in
+                        YouDaySection(
+                            day: day,
+                            mode: mode,
+                            contentWidth: contentWidth,
+                            palette: palette,
+                            newlySavedID: newlySavedID,
+                            onTapDot: { id in
+                                if let checkIn = checkInByID[id] {
+                                    onSelectCheckIn(checkIn)
+                                }
+                            }
+                        )
+                        .equatable()
+                        .id(day.id)
+                    }
+                }
+                .scrollTargetLayout()
+                .padding(.leading, 20)
+                .padding(.trailing, trailingInset)
+                .padding(.top, 8)
+                .padding(.bottom, 114)
+            }
+        }
+        .scrollIndicators(.hidden)
+        .defaultScrollAnchor(.bottom)
+        .scrollPosition($youScrollPosition)
+        .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
+            let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
+            let progress = max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / maxOffset))
+            let bottomOverscroll = (geo.contentOffset.y + geo.containerSize.height) - geo.contentSize.height
+            return ScrollOffsetSnapshot(progress: progress, bottomOverscroll: bottomOverscroll)
+        } action: { _, snap in
+            if !youScrubber.isDragging {
+                youScrubber.progress = snap.progress
+            }
+            handleBottomOverscroll(snap.bottomOverscroll)
+        }
+        .accessibilityIdentifier("timeline.scroll")
+    }
+
+    // MARK: - Friends Scroll View
+
+    private func friendsScrollView(contentWidth: CGFloat, trailingInset: CGFloat) -> some View {
+        let friendDotsWidth = max(140, contentWidth - 62)
+
+        return ScrollView(.vertical) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if friendDays.isEmpty {
+                    Text("No friend dots yet.")
+                        .font(.system(size: 15))
+                        .foregroundStyle(palette.mute)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.top, 120)
+                        .padding(.bottom, 40)
+                } else {
+                    ForEach(friendDays) { day in
+                        FriendDaySection(
+                            day: day,
+                            mode: mode,
+                            dotsWidth: friendDotsWidth,
+                            palette: palette,
+                            onTapFriendDot: onSelectFriendDot
+                        )
+                        .equatable()
+                        .id(day.id)
+                    }
+                }
+
+                inviteCard
+                    .padding(.top, 16)
+            }
+            .scrollTargetLayout()
+            .padding(.leading, 20)
+            .padding(.trailing, trailingInset)
+            .padding(.top, 8)
+            .padding(.bottom, 114)
+        }
+        .scrollIndicators(.hidden)
+        .defaultScrollAnchor(.bottom)
+        .scrollPosition($friendsScrollPosition)
+        .refreshable {
+            await engine.refreshFriends()
+        }
+        .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
+            let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
+            let progress = max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / maxOffset))
+            let bottomOverscroll = (geo.contentOffset.y + geo.containerSize.height) - geo.contentSize.height
+            return ScrollOffsetSnapshot(progress: progress, bottomOverscroll: bottomOverscroll)
+        } action: { _, snap in
+            if !friendsScrubber.isDragging {
+                friendsScrubber.progress = snap.progress
+            }
+            handleBottomOverscroll(snap.bottomOverscroll)
+        }
+        .accessibilityIdentifier("timeline.scroll")
+    }
+
+    private var inviteCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Invite a friend")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(palette.ink)
+
+            Text("They only ever see your shared dots and the hour.")
+                .font(.system(size: 13))
+                .foregroundStyle(palette.mute)
+
+            HStack(spacing: 10) {
+                Button {
+                    guard !inviteLoading else { return }
+                    inviteLoading = true
+                    inviteError = nil
+                    Task {
+                        defer { inviteLoading = false }
+                        do {
+                            let url = try await engine.makeInvite()
+                            inviteShareItem = InviteShareItem(url: url)
+                        } catch {
+                            inviteError = "Sign in to iCloud and go online to invite a friend."
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if inviteLoading {
+                            ProgressView()
+                                .tint(palette.ink)
+                                .scaleEffect(0.85)
+                        } else {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        Text("Share invite link")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    .foregroundStyle(palette.ink)
+                    .padding(.horizontal, 18)
+                    .frame(height: 42)
+                    .background(palette.soft2, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+                }
+                .buttonStyle(VoidPressStyle.pill)
+                .accessibilityIdentifier("friends.invite")
+            }
+            .padding(.top, 2)
+
+            if let inviteError {
+                Text(inviteError)
+                    .font(.system(size: 13))
+                    .foregroundStyle(palette.mute)
+                    .padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .background(palette.soft, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    // MARK: - Scrubber
+
+    @ViewBuilder
+    private var activeScrubber: some View {
+        if segment == .you {
+            if youDays.count > 1 {
+                DayScrubber(
+                    dayIDs: youDays.map(\.id),
+                    dayLabels: youDays.map(\.label),
+                    state: youScrubber,
+                    palette: palette
+                ) { dayID in
+                    youScrollPosition.scrollTo(id: dayID, anchor: .center)
+                }
+            }
+        } else {
+            if friendDays.count > 1 {
+                DayScrubber(
+                    dayIDs: friendDays.map(\.id),
+                    dayLabels: friendDays.map(\.label),
+                    state: friendsScrubber,
+                    palette: palette
+                ) { dayID in
+                    friendsScrollPosition.scrollTo(id: dayID, anchor: .center)
+                }
+            }
+        }
+    }
+
+    // MARK: - Bottom Overlay (Undo Toast + FAB)
+
+    private var undoToast: some View {
+        HStack(spacing: 14) {
+            Text("Dot deleted")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(palette.bg)
+
+            Button("Undo") {
+                onUndoDelete()
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(palette.bg)
+            .underline()
+            .accessibilityIdentifier("timeline.undoDelete")
+        }
+        .padding(.horizontal, 18)
+        .frame(height: 42)
+        .background(palette.ink, in: Capsule())
+    }
+
+    private var fabButton: some View {
+        Button {
+            onNewCheckIn()
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(palette.bg)
+                .frame(width: 66, height: 66)
+                .background(palette.ink, in: Circle())
+        }
+        .buttonStyle(VoidPressStyle.round)
+        .accessibilityLabel("New check-in")
+        .accessibilityIdentifier("timeline.new")
+        // Gesture 2: swipe up on FAB also opens fresh blank check-in
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    if value.translation.height < -32 {
+                        pullHaptic.impactOccurred()
+                        onNewCheckIn()
+                    }
+                }
+        )
+    }
+
+    // MARK: - Bottom Overscroll Pull-Up Gesture
+
+    private func handleBottomOverscroll(_ overscroll: CGFloat) {
+        if overscroll > 76 {
+            if !overscrollArmed {
+                overscrollArmed = true
+                pullHaptic.impactOccurred()
+                onNewCheckIn()
+            }
+        } else if overscroll < 20 {
+            overscrollArmed = false
+        }
+    }
+
+    // MARK: - Data Grouping (cached value structs)
+
+    private func rebuildYouBuckets() {
+        let cal = Calendar.current
+        let now = Date()
+        var grouped: [Date: [TimelineDotItem]] = [:]
+        var lookup: [UUID: CheckIn] = [:]
+        lookup.reserveCapacity(checkIns.count)
+
+        for c in checkIns {
+            if pendingDeleteIDs.contains(c.id) { continue }
+            lookup[c.id] = c
+            let day = cal.startOfDay(for: c.createdAt)
+            let comps = cal.dateComponents([.hour, .minute], from: c.createdAt)
+            let hourValue = Double(comps.hour ?? 12) + Double(comps.minute ?? 0) / 60.0
+            let rawFrac = (hourValue - 6.0) / 18.0
+            let clamped = CGFloat(min(0.97, max(0.03, rawFrac)))
+            let item = TimelineDotItem(id: c.id, stops: c.dotColors, timeFraction: clamped)
+            grouped[day, default: []].append(item)
+        }
+
+        let sortedDays = grouped.keys.sorted()
+        youDays = sortedDays.map { day in
+            TimelineDayBucket(
+                id: day,
+                label: VoidDates.dayLabel(day, relativeTo: now),
+                items: grouped[day] ?? []
+            )
+        }
+        checkInByID = lookup
+    }
+
+    private func rebuildFriendBuckets() {
+        let cal = Calendar.current
+        let now = Date()
+        let nameByID = Dictionary(uniqueKeysWithValues: engine.friends.map { ($0.id, $0.displayName) })
+        let orderByID = Dictionary(uniqueKeysWithValues: engine.friends.enumerated().map { ($0.element.id, $0.offset) })
+
+        var byDay: [Date: [String: [FriendDotItem]]] = [:]
+        for dot in engine.friendDots {
+            let day = cal.startOfDay(for: dot.hour)
+            // Hour ONLY (no minutes ever for friends)
+            let hour = Double(cal.component(.hour, from: dot.hour))
+            let rawFrac = (hour - 6.0) / 18.0
+            let clamped = CGFloat(min(0.97, max(0.03, rawFrac)))
+            let item = FriendDotItem(id: dot.id, dot: dot, hourFraction: clamped)
+            byDay[day, default: [:]][dot.friendID, default: []].append(item)
+        }
+
+        let sortedDays = byDay.keys.sorted()
+        friendDays = sortedDays.map { day in
+            let map = byDay[day] ?? [:]
+            let sortedFriendIDs = map.keys.sorted { lhs, rhs in
+                let lo = orderByID[lhs] ?? Int.max
+                let ro = orderByID[rhs] ?? Int.max
+                if lo != ro { return lo < ro }
+                return (nameByID[lhs] ?? lhs) < (nameByID[rhs] ?? rhs)
+            }
+            let rows = sortedFriendIDs.map { fid in
+                FriendTimelineRow(
+                    id: "\(day.timeIntervalSince1970)-\(fid)",
+                    displayName: nameByID[fid] ?? "Friend",
+                    dots: map[fid] ?? []
+                )
+            }
+            return FriendDayBucket(
+                id: day,
+                label: VoidDates.dayLabel(day, relativeTo: now),
+                rows: rows
+            )
+        }
+    }
+}
+
+// MARK: - Day Section Rows (Equatable for 120fps scrolling)
+
+private struct YouDaySection: View, Equatable {
+    let day: TimelineDayBucket
+    let mode: TimelineViewMode
+    let contentWidth: CGFloat
+    let palette: VoidPalette
+    let newlySavedID: UUID?
+    let onTapDot: (UUID) -> Void
+
+    nonisolated static func == (lhs: YouDaySection, rhs: YouDaySection) -> Bool {
+        lhs.day == rhs.day &&
+        lhs.mode == rhs.mode &&
+        lhs.contentWidth == rhs.contentWidth &&
+        lhs.palette.isDark == rhs.palette.isDark &&
+        lhs.newlySavedID == rhs.newlySavedID
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(day.label)
+                .font(.system(size: 13))
+                .foregroundStyle(palette.mute)
+
+            if mode == .rows {
+                dotRowsGrid
+            } else {
+                timeOfDayStrip
+            }
+        }
+        .padding(.top, 12)
+        .padding(.bottom, 16)
+    }
+
+    private var dotRowsGrid: some View {
+        let dotSize: CGFloat = 28
+        let gap: CGFloat = 10
+        let perRow = max(1, Int((contentWidth + gap) / (dotSize + gap)))
+        let rowCount = (day.items.count + perRow - 1) / perRow
+
+        return VStack(alignment: .leading, spacing: gap) {
+            ForEach(0..<rowCount, id: \.self) { rowIndex in
+                let start = rowIndex * perRow
+                let end = min(start + perRow, day.items.count)
+                HStack(spacing: gap) {
+                    ForEach(start..<end, id: \.self) { idx in
+                        let item = day.items[idx]
+                        dotButton(item: item, size: dotSize)
+                    }
+                }
+            }
+        }
+    }
+
+    private var timeOfDayStrip: some View {
+        ZStack(alignment: .leading) {
+            TimeStripTrack(palette: palette)
+
+            ForEach(Array(day.items.enumerated()), id: \.element.id) { idx, item in
+                let x = item.timeFraction * contentWidth
+                let yOffset: CGFloat = idx.isMultiple(of: 2) ? -3 : 3
+                dotButton(item: item, size: 22)
+                    .position(x: x, y: 15 + yOffset)
+            }
+        }
+        .frame(width: contentWidth, height: 30)
+    }
+
+    @ViewBuilder
+    private func dotButton(item: TimelineDotItem, size: CGFloat) -> some View {
+        let base = Button {
+            onTapDot(item.id)
+        } label: {
+            DotView(stops: item.stops, seedID: item.id.uuidString, size: size)
+        }
+        .buttonStyle(VoidPressStyle.dot)
+        .accessibilityLabel("Check-in dot")
+        .accessibilityIdentifier("dot.\(item.id.uuidString)")
+
+        if item.id == newlySavedID {
+            PopInDot(content: base)
+        } else {
+            base
+        }
+    }
+}
+
+private struct FriendDaySection: View, Equatable {
+    let day: FriendDayBucket
+    let mode: TimelineViewMode
+    let dotsWidth: CGFloat
+    let palette: VoidPalette
+    let onTapFriendDot: (FriendDot, String) -> Void
+
+    nonisolated static func == (lhs: FriendDaySection, rhs: FriendDaySection) -> Bool {
+        lhs.day == rhs.day &&
+        lhs.mode == rhs.mode &&
+        lhs.dotsWidth == rhs.dotsWidth &&
+        lhs.palette.isDark == rhs.palette.isDark
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(day.label)
+                .font(.system(size: 13))
+                .foregroundStyle(palette.mute)
+
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(day.rows) { row in
+                    HStack(alignment: mode == .rows ? .top : .center, spacing: 10) {
+                        Text(row.displayName)
+                            .font(.system(size: 13))
+                            .foregroundStyle(palette.mute)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(width: 52, alignment: .leading)
+                            .padding(.top, mode == .rows ? 5 : 0)
+
+                        if mode == .rows {
+                            friendDotRows(row)
+                        } else {
+                            friendTimeStrip(row)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.top, 12)
+        .padding(.bottom, 16)
+    }
+
+    private func friendDotRows(_ row: FriendTimelineRow) -> some View {
+        let dotSize: CGFloat = 28
+        let gap: CGFloat = 10
+        let perRow = max(1, Int((dotsWidth + gap) / (dotSize + gap)))
+        let rowCount = (row.dots.count + perRow - 1) / perRow
+
+        return VStack(alignment: .leading, spacing: gap) {
+            ForEach(0..<rowCount, id: \.self) { rowIndex in
+                let start = rowIndex * perRow
+                let end = min(start + perRow, row.dots.count)
+                HStack(spacing: gap) {
+                    ForEach(start..<end, id: \.self) { idx in
+                        let item = row.dots[idx]
+                        Button {
+                            onTapFriendDot(item.dot, row.displayName)
+                        } label: {
+                            DotView(stops: item.dot.colors, seedID: item.id, size: dotSize)
+                        }
+                        .buttonStyle(VoidPressStyle.dot)
+                        .accessibilityLabel("\(row.displayName)'s dot")
+                        .accessibilityIdentifier("dot.\(item.id)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func friendTimeStrip(_ row: FriendTimelineRow) -> some View {
+        ZStack(alignment: .leading) {
+            TimeStripTrack(palette: palette)
+
+            ForEach(Array(row.dots.enumerated()), id: \.element.id) { idx, item in
+                let x = item.hourFraction * dotsWidth
+                let yOffset: CGFloat = idx.isMultiple(of: 2) ? -3 : 3
+                Button {
+                    onTapFriendDot(item.dot, row.displayName)
+                } label: {
+                    DotView(stops: item.dot.colors, seedID: item.id, size: 22)
+                }
+                .buttonStyle(VoidPressStyle.dot)
+                .accessibilityLabel("\(row.displayName)'s dot")
+                .accessibilityIdentifier("dot.\(item.id)")
+                .position(x: x, y: 15 + yOffset)
+            }
+        }
+        .frame(width: dotsWidth, height: 30)
+    }
+}
+
+// MARK: - Helpers
+
+private struct TimeStripTrack: View {
+    let palette: VoidPalette
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .fill(palette.soft)
+
+            // Faint ticks at 9, 12, 15, 18, 21 (fractions 1/6 .. 5/6)
+            Canvas { context, size in
+                var path = Path()
+                for step in 1...5 {
+                    let x = size.width * CGFloat(step) / 6.0
+                    path.move(to: CGPoint(x: x, y: 6))
+                    path.addLine(to: CGPoint(x: x, y: size.height - 6))
+                }
+                context.stroke(path, with: .color(palette.line), lineWidth: 1)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Custom vector icon showing the OTHER view (PROTOTYPE.md Screen 3).
+private struct TimelineModeToggleIcon: View {
+    let showsTimeOfDayGlyph: Bool
+
+    var body: some View {
+        Canvas { context, size in
+            let cx = size.width / 2
+            let cy = size.height / 2
+
+            if showsTimeOfDayGlyph {
+                // Strip with two dots (Time of day)
+                let rect = CGRect(x: cx - 10, y: cy - 4.5, width: 20, height: 9)
+                context.stroke(
+                    Path(roundedRect: rect, cornerRadius: 4.5),
+                    with: .foreground,
+                    lineWidth: 1.5
+                )
+                let r: CGFloat = 2.0
+                for dx in [-4.0, 3.5] as [CGFloat] {
+                    let dot = CGRect(x: cx + dx - r, y: cy - r, width: r * 2, height: r * 2)
+                    context.fill(Path(ellipseIn: dot), with: .foreground)
+                }
+            } else {
+                // 3 + 2 dot grid (Rows)
+                let r: CGFloat = 2.1
+                let topRow: [CGFloat] = [-6.5, 0, 6.5]
+                let bottomRow: [CGFloat] = [-6.5, 0]
+                for dx in topRow {
+                    let dot = CGRect(x: cx + dx - r, y: cy - 3.6 - r, width: r * 2, height: r * 2)
+                    context.fill(Path(ellipseIn: dot), with: .foreground)
+                }
+                for dx in bottomRow {
+                    let dot = CGRect(x: cx + dx - r, y: cy + 3.6 - r, width: r * 2, height: r * 2)
+                    context.fill(Path(ellipseIn: dot), with: .foreground)
+                }
+            }
+        }
+        .frame(width: 24, height: 24)
+    }
+}
+
+private struct PopInDot<Content: View>: View {
+    let content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+
+    var body: some View {
+        content
+            .scaleEffect(appeared || reduceMotion ? 1 : 0.01)
+            .onAppear {
+                guard !appeared else { return }
+                withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+                    appeared = true
+                }
+            }
+    }
+}
+
+private struct ScrollOffsetSnapshot: Equatable {
+    let progress: CGFloat
+    let bottomOverscroll: CGFloat
+}
+
+private struct InviteShareItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct ActivityShareSheet: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
