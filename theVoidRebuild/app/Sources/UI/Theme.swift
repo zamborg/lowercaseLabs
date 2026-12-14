@@ -238,7 +238,13 @@ enum ReminderScheduler {
     }
 }
 
-// MARK: - Cached Date Formatting
+// MARK: - Clock & Cached Date Formatting
+
+@MainActor
+enum VoidClock {
+    static var nowProvider: () -> Date = { Date() }
+    static var now: Date { nowProvider() }
+}
 
 @MainActor
 enum VoidDates {
@@ -270,22 +276,23 @@ enum VoidDates {
         inputHeaderFormatter.string(from: date)
     }
 
-    static func dayLabel(_ dayStart: Date, relativeTo now: Date = Date()) -> String {
+    static func dayLabel(_ dayStart: Date, relativeTo now: Date? = nil) -> String {
+        let ref = now ?? VoidClock.now
         let cal = Calendar.current
-        if cal.isDate(dayStart, inSameDayAs: now) { return "Today" }
-        if let yesterday = cal.date(byAdding: .day, value: -1, to: now),
+        if cal.isDate(dayStart, inSameDayAs: ref) { return "Today" }
+        if let yesterday = cal.date(byAdding: .day, value: -1, to: ref),
            cal.isDate(dayStart, inSameDayAs: yesterday) {
             return "Yesterday"
         }
         return dayHeaderFormatter.string(from: dayStart)
     }
 
-    static func detailTimestamp(_ date: Date, relativeTo now: Date = Date()) -> String {
+    static func detailTimestamp(_ date: Date, relativeTo now: Date? = nil) -> String {
         "\(dayLabel(date, relativeTo: now)), \(timeFormatter.string(from: date))"
     }
 
     /// Approximate hour only for friends — never minutes.
-    static func friendHourTimestamp(_ hourDate: Date, relativeTo now: Date = Date()) -> String {
+    static func friendHourTimestamp(_ hourDate: Date, relativeTo now: Date? = nil) -> String {
         "\(dayLabel(hourDate, relativeTo: now)), around \(hourOnlyFormatter.string(from: hourDate))"
     }
 }

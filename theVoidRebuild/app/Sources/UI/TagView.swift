@@ -25,7 +25,7 @@ struct TagView: View {
     @State private var lastQuadrant: PadPoint.Quadrant
     @State private var thumbPulse = false
     @State private var saveDip = false
-    @State private var previewSeed = UUID().uuidString
+    @State private var previewSeed: String
     @State private var haptic = UIImpactFeedbackGenerator(style: .light)
 
     private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
@@ -36,6 +36,7 @@ struct TagView: View {
         initialPoint: PadPoint = .center,
         initialWords: [String] = [],
         initialShared: Bool? = nil,
+        previewSeed: String = UUID().uuidString,
         onBack: @escaping () -> Void,
         onSave: @escaping (_ point: PadPoint, _ words: [String], _ isShared: Bool, _ mlSuggested: Bool) -> Void
     ) {
@@ -51,6 +52,7 @@ struct TagView: View {
         _pickedWords = State(initialValue: initialWords)
         _isShared = State(initialValue: sharedDefault)
         _lastQuadrant = State(initialValue: initialPoint.quadrant)
+        _previewSeed = State(initialValue: previewSeed)
     }
 
     private var trimmedSnippet: String {
@@ -103,11 +105,14 @@ struct TagView: View {
 
                 padWithAxes(padSize: max(200, padSize))
 
-                chipsSection
-                    .padding(.top, 14)
-                    .padding(.horizontal, 16)
-
-                Spacer(minLength: 8)
+                ScrollView(.vertical, showsIndicators: false) {
+                    chipsSection
+                        .padding(.top, 14)
+                        .padding(.bottom, 8)
+                        .padding(.horizontal, 16)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
                 footer
             }
@@ -191,43 +196,126 @@ struct TagView: View {
         }
     }
 
-    private func padCanvas(size: CGFloat) -> some View {
+    private static let padWordFont = UIFont.systemFont(ofSize: 12, weight: .semibold)
+    private static let padWordSizes: [String: CGSize] = Dictionary(
+        uniqueKeysWithValues: Feelings.all.map { word in
+            let size = (word.name as NSString).size(withAttributes: [.font: padWordFont])
+            return (word.name, CGSize(width: ceil(size.width), height: ceil(size.height)))
+        }
+    )
+
+    private struct PlacedPadWord: Identifiable {
+        let word: Feelings.Word
+        let position: CGPoint
+        let alpha: Double
+        var id: String { word.name }
+    }
+
+    private func placedPadWords(size: CGFloat, thumb: CGPoint) -> [PlacedPadWord] {
         let nearestThree = Feelings.nearest(to: point, count: 3)
+        // 40pt thumb + 6pt breathing margin on every side.
+        let thumbHalf: CGFloat = 26
+        let thumbRect = CGRect(
+            x: thumb.x - thumbHalf,
+            y: thumb.y - thumbHalf,
+            width: thumbHalf * 2,
+            height: thumbHalf * 2
+        )
+
+        var placedRects: [CGRect] = []
+        var result: [PlacedPadWord] = []
+
+        for word in nearestThree {
+            let dist = word.point.distance(to: point)
+            let alpha = max(0, 1 - dist * 1.6)
+            guard alpha > 0.01 else { continue }
+
+            let measured = Self.padWordSizes[word.name] ?? CGSize(width: 60, height: 15)
+            let hw = measured.width / 2 + 2
+            let hh = measured.height / 2 + 2
+            let minX = max(14 + hw, 42)
+            let maxX = max(minX, size - minX)
+            let minY = max(12 + hh, 18)
+            let maxY = max(minY, size - minY)
+
+            func clamp(_ p: CGPoint) -> CGPoint {
+                CGPoint(x: max(minX, min(maxX, p.x)), y: max(minY, min(maxY, p.y)))
+            }
+            func rectFor(_ p: CGPoint) -> CGRect {
+                CGRect(x: p.x - hw, y: p.y - hh, width: hw * 2, height: hh * 2)
+            }
+
+            let raw = CGPoint(
+                x: (word.point.pleasantness + 1) / 2 * size,
+                y: (1 - word.point.energy) / 2 * size
+            )
+            let natural = clamp(raw)
+
+            let chosen: CGPoint
+            let naturalRect = rectFor(natural)
+            if !naturalRect.intersects(thumbRect) && !placedRects.contains(where: { $0.intersects(naturalRect) }) {
+                chosen = natural
+            } else {
+                let dx = raw.x - thumb.x
+                let dy = raw.y - thumb.y
+                let pixelDist = hypot(dx, dy)
+                let ux = pixelDist > 0.5 ? dx / pixelDist : 0
+                let uy = pixelDist > 0.5 ? dy / pixelDist : -1
+                let radialClearance = max(thumbHalf + hw, thumbHalf + hh) + 2
+
+                let stepY = hh * 2 + 4
+                let candidates: [CGPoint] = [
+                    clamp(CGPoint(x: thumb.x + ux * radialClearance, y: thumb.y + uy * radialClearance)),
+                    clamp(CGPoint(x: raw.x, y: thumb.y - thumbHalf - hh)),
+                    clamp(CGPoint(x: raw.x, y: thumb.y + thumbHalf + hh)),
+                    clamp(CGPoint(x: thumb.x - thumbHalf - hw, y: raw.y)),
+                    clamp(CGPoint(x: thumb.x + thumbHalf + hw, y: raw.y)),
+                    clamp(CGPoint(x: thumb.x - thumbHalf - hw, y: thumb.y - thumbHalf - hh)),
+                    clamp(CGPoint(x: thumb.x + thumbHalf + hw, y: thumb.y - thumbHalf - hh)),
+                    clamp(CGPoint(x: thumb.x - thumbHalf - hw, y: thumb.y + thumbHalf + hh)),
+                    clamp(CGPoint(x: thumb.x + thumbHalf + hw, y: thumb.y + thumbHalf + hh)),
+                    clamp(CGPoint(x: raw.x, y: thumb.y - thumbHalf - hh - stepY)),
+                    clamp(CGPoint(x: raw.x, y: thumb.y + thumbHalf + hh + stepY)),
+                    clamp(CGPoint(x: thumb.x - thumbHalf - hw, y: thumb.y - stepY)),
+                    clamp(CGPoint(x: thumb.x - thumbHalf - hw, y: thumb.y + stepY)),
+                    clamp(CGPoint(x: thumb.x + thumbHalf + hw, y: thumb.y - stepY)),
+                    clamp(CGPoint(x: thumb.x + thumbHalf + hw, y: thumb.y + stepY)),
+                ]
+
+                let clearThumb = candidates.filter { !rectFor($0).intersects(thumbRect) }
+                let clearAll = clearThumb.filter { candidate in
+                    let r = rectFor(candidate)
+                    return !placedRects.contains(where: { $0.intersects(r) })
+                }
+                let pool = clearAll.isEmpty ? clearThumb : clearAll
+                chosen = pool.min { a, b in
+                    hypot(a.x - raw.x, a.y - raw.y) < hypot(b.x - raw.x, b.y - raw.y)
+                } ?? natural
+            }
+
+            placedRects.append(rectFor(chosen))
+            result.append(PlacedPadWord(word: word, position: chosen, alpha: alpha))
+        }
+
+        return result
+    }
+
+    private func padCanvas(size: CGFloat) -> some View {
         let thumbX = (point.pleasantness + 1) / 2 * size
         let thumbY = (1 - point.energy) / 2 * size
+        let placedWords = placedPadWords(size: size, thumb: CGPoint(x: thumbX, y: thumbY))
 
         return ZStack {
             PadBackgroundView(cornerRadius: 32)
 
             // 3 nearest vocabulary words drawn at their own positions on the pad,
-            // gently nudged clear of the 40pt thumb circle so words stay legible.
-            ForEach(nearestThree, id: \.name) { word in
-                let dist = word.point.distance(to: point)
-                let alpha = max(0, 1 - dist * 1.6)
-                let rawX = (word.point.pleasantness + 1) / 2 * size
-                let rawY = (1 - word.point.energy) / 2 * size
-                let dx = rawX - thumbX
-                let dy = rawY - thumbY
-                let pixelDist = hypot(dx, dy)
-                let minClearance: CGFloat = 44
-                let shifted: CGPoint = {
-                    if pixelDist < minClearance {
-                        let ux = pixelDist > 0.5 ? dx / pixelDist : 0
-                        let uy = pixelDist > 0.5 ? dy / pixelDist : -1
-                        return CGPoint(x: thumbX + ux * minClearance, y: thumbY + uy * minClearance)
-                    }
-                    return CGPoint(x: rawX, y: rawY)
-                }()
-                let wx = max(42, min(size - 42, shifted.x))
-                let wy = max(18, min(size - 18, shifted.y))
-
-                if alpha > 0.01 {
-                    Text(word.name)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(palette.chipDarkInk.opacity(0.78 * alpha))
-                        .position(x: wx, y: wy)
-                        .allowsHitTesting(false)
-                }
+            // nudged clear of the 40pt thumb circle and pad edges so words stay legible.
+            ForEach(placedWords) { item in
+                Text(item.word.name)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.chipDarkInk.opacity(0.78 * item.alpha))
+                    .position(item.position)
+                    .allowsHitTesting(false)
             }
 
             // Thumb: 40pt circle, 3pt white border, filled with live colour.

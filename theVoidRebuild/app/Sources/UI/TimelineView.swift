@@ -59,6 +59,10 @@ struct TimelineView: View {
     let onSelectCheckIn: (CheckIn) -> Void
     let onSelectFriendDot: (FriendDot, String) -> Void
     let onOpenSettings: () -> Void
+    var initialSegment: TimelineSegment = .you
+    var initialMode: TimelineViewMode = .rows
+    var overrideFriends: [FriendSummary]? = nil
+    var overrideFriendDots: [FriendDot]? = nil
 
     @Environment(Engine.self) private var engine
     @Environment(\.colorScheme) private var colorScheme
@@ -66,8 +70,40 @@ struct TimelineView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \CheckIn.createdAt, order: .forward) private var checkIns: [CheckIn]
 
-    @State private var segment: TimelineSegment = .you
-    @State private var mode: TimelineViewMode = .rows
+    @State private var segment: TimelineSegment
+    @State private var mode: TimelineViewMode
+
+    init(
+        newlySavedID: UUID?,
+        timelineRevision: Int,
+        pendingDeleteIDs: Set<UUID>,
+        undoToastVisible: Bool,
+        onUndoDelete: @escaping () -> Void,
+        onNewCheckIn: @escaping () -> Void,
+        onSelectCheckIn: @escaping (CheckIn) -> Void,
+        onSelectFriendDot: @escaping (FriendDot, String) -> Void,
+        onOpenSettings: @escaping () -> Void,
+        initialSegment: TimelineSegment = .you,
+        initialMode: TimelineViewMode = .rows,
+        overrideFriends: [FriendSummary]? = nil,
+        overrideFriendDots: [FriendDot]? = nil
+    ) {
+        self.newlySavedID = newlySavedID
+        self.timelineRevision = timelineRevision
+        self.pendingDeleteIDs = pendingDeleteIDs
+        self.undoToastVisible = undoToastVisible
+        self.onUndoDelete = onUndoDelete
+        self.onNewCheckIn = onNewCheckIn
+        self.onSelectCheckIn = onSelectCheckIn
+        self.onSelectFriendDot = onSelectFriendDot
+        self.onOpenSettings = onOpenSettings
+        self.initialSegment = initialSegment
+        self.initialMode = initialMode
+        self.overrideFriends = overrideFriends
+        self.overrideFriendDots = overrideFriendDots
+        _segment = State(initialValue: initialSegment)
+        _mode = State(initialValue: initialMode)
+    }
     @State private var youDays: [TimelineDayBucket] = []
     @State private var youMonths: [TimelineMonthBucket] = []
     @State private var checkInByID: [UUID: CheckIn] = [:]
@@ -83,6 +119,9 @@ struct TimelineView: View {
     @State private var inviteShareItem: InviteShareItem?
     @State private var isUserDraggingScroll = false
     @State private var overscrollArmed = false
+    @State private var pinYouBottom = false
+    @State private var pinFriendsBottom = false
+    @State private var pinResetTask: Task<Void, Never>?
     @State private var pullHaptic = UIImpactFeedbackGenerator(style: .light)
 
     private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
@@ -144,6 +183,13 @@ struct TimelineView: View {
         }
         .onChange(of: mode) { _, newMode in
             ScrollPacing.setMode(newMode.rawValue)
+            let anchorYou = youScrubber.progress > 0.9 || youScrubber.maxOffsetY <= 24
+            let anchorFriends = friendsScrubber.progress > 0.9 || friendsScrubber.maxOffsetY <= 24
+            anchorBottomThroughTransition(you: anchorYou, friends: anchorFriends)
+        }
+        .onChange(of: inviteError) { _, newError in
+            guard newError != nil else { return }
+            anchorBottomThroughTransition(you: false, friends: true)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -320,31 +366,44 @@ struct TimelineView: View {
                 .padding(.leading, 20)
                 .padding(.trailing, trailingInset)
                 .padding(.top, 8)
+                .padding(.bottom, 114)
             }
-            .contentMargins(.bottom, 114, for: .scrollContent)
             .scrollIndicators(.hidden)
             .defaultScrollAnchor(.bottom)
             .scrollPosition($youScrollPosition)
             .onScrollPhaseChange { _, newPhase in
                 ScrollPacing.setActive(newPhase != .idle)
                 isUserDraggingScroll = (newPhase == .interacting)
-                if newPhase != .interacting {
+                if newPhase == .interacting {
+                    pinYouBottom = false
+                } else {
                     overscrollArmed = false
                 }
             }
             .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
-                let scrollable = max(0, geo.contentSize.height - geo.containerSize.height + geo.contentInsets.top + geo.contentInsets.bottom)
-                let progress = scrollable > 0 ? max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / scrollable)) : 1
+                let scrollable = max(0, geo.contentSize.height - geo.containerSize.height)
+                let progress = scrollable > 24 ? max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / scrollable)) : 1
                 let restingBottomOffset = max(
                     -geo.contentInsets.top,
                     geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
                 )
                 let bottomOverscroll = geo.contentOffset.y - restingBottomOffset
-                return ScrollOffsetSnapshot(progress: progress, bottomOverscroll: bottomOverscroll, maxOffsetY: scrollable)
+                return ScrollOffsetSnapshot(
+                    progress: progress,
+                    bottomOverscroll: bottomOverscroll,
+                    maxOffsetY: scrollable,
+                    contentHeight: geo.contentSize.height,
+                    containerHeight: geo.containerSize.height
+                )
             } action: { _, snap in
                 youScrubber.maxOffsetY = snap.maxOffsetY
                 if !youScrubber.isDragging {
                     youScrubber.progress = snap.progress
+                }
+                if pinYouBottom && !isUserDraggingScroll && snap.bottomOverscroll < -1 {
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) { youScrollPosition.scrollTo(edge: .bottom) }
                 }
                 handleBottomOverscroll(snap.bottomOverscroll)
             }
@@ -386,8 +445,8 @@ struct TimelineView: View {
             .padding(.leading, 20)
             .padding(.trailing, trailingInset)
             .padding(.top, 8)
+            .padding(.bottom, 114)
         }
-        .contentMargins(.bottom, 114, for: .scrollContent)
         .scrollIndicators(.hidden)
         .defaultScrollAnchor(.bottom)
         .scrollPosition($friendsScrollPosition)
@@ -397,23 +456,36 @@ struct TimelineView: View {
         .onScrollPhaseChange { _, newPhase in
             ScrollPacing.setActive(newPhase != .idle)
             isUserDraggingScroll = (newPhase == .interacting)
-            if newPhase != .interacting {
+            if newPhase == .interacting {
+                pinFriendsBottom = false
+            } else {
                 overscrollArmed = false
             }
         }
         .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
-            let scrollable = max(0, geo.contentSize.height - geo.containerSize.height + geo.contentInsets.top + geo.contentInsets.bottom)
-            let progress = scrollable > 0 ? max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / scrollable)) : 1
+            let scrollable = max(0, geo.contentSize.height - geo.containerSize.height)
+            let progress = scrollable > 24 ? max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / scrollable)) : 1
             let restingBottomOffset = max(
                 -geo.contentInsets.top,
                 geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
             )
             let bottomOverscroll = geo.contentOffset.y - restingBottomOffset
-            return ScrollOffsetSnapshot(progress: progress, bottomOverscroll: bottomOverscroll, maxOffsetY: scrollable)
+            return ScrollOffsetSnapshot(
+                progress: progress,
+                bottomOverscroll: bottomOverscroll,
+                maxOffsetY: scrollable,
+                contentHeight: geo.contentSize.height,
+                containerHeight: geo.containerSize.height
+            )
         } action: { _, snap in
             friendsScrubber.maxOffsetY = snap.maxOffsetY
             if !friendsScrubber.isDragging {
                 friendsScrubber.progress = snap.progress
+            }
+            if pinFriendsBottom && !isUserDraggingScroll && snap.bottomOverscroll < -1 {
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) { friendsScrollPosition.scrollTo(edge: .bottom) }
             }
             handleBottomOverscroll(snap.bottomOverscroll)
         }
@@ -556,6 +628,24 @@ struct TimelineView: View {
 
     // MARK: - Bottom Overscroll Pull-Up Gesture
 
+    private func anchorBottomThroughTransition(you: Bool, friends: Bool) {
+        if you { pinYouBottom = true }
+        if friends { pinFriendsBottom = true }
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            if you { youScrollPosition.scrollTo(edge: .bottom) }
+            if friends { friendsScrollPosition.scrollTo(edge: .bottom) }
+        }
+        pinResetTask?.cancel()
+        pinResetTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            pinYouBottom = false
+            pinFriendsBottom = false
+        }
+    }
+
     private func handleBottomOverscroll(_ overscroll: CGFloat) {
         guard isUserDraggingScroll else {
             overscrollArmed = false
@@ -576,7 +666,7 @@ struct TimelineView: View {
 
     private func rebuildYouBuckets() {
         let cal = Calendar.current
-        let now = Date()
+        let now = VoidClock.now
         var grouped: [Date: [TimelineDotItem]] = [:]
         var lookup: [UUID: CheckIn] = [:]
         lookup.reserveCapacity(checkIns.count)
@@ -617,12 +707,14 @@ struct TimelineView: View {
 
     private func rebuildFriendBuckets() {
         let cal = Calendar.current
-        let now = Date()
-        let nameByID = Dictionary(uniqueKeysWithValues: engine.friends.map { ($0.id, $0.displayName) })
-        let orderByID = Dictionary(uniqueKeysWithValues: engine.friends.enumerated().map { ($0.element.id, $0.offset) })
+        let now = VoidClock.now
+        let activeFriends = overrideFriends ?? engine.friends
+        let activeFriendDots = overrideFriendDots ?? engine.friendDots
+        let nameByID = Dictionary(uniqueKeysWithValues: activeFriends.map { ($0.id, $0.displayName) })
+        let orderByID = Dictionary(uniqueKeysWithValues: activeFriends.enumerated().map { ($0.element.id, $0.offset) })
 
         var byDay: [Date: [String: [FriendDotItem]]] = [:]
-        for dot in engine.friendDots {
+        for dot in activeFriendDots {
             let day = cal.startOfDay(for: dot.hour)
             // Hour ONLY (no minutes ever for friends)
             let hour = Double(cal.component(.hour, from: dot.hour))
@@ -940,6 +1032,8 @@ private struct ScrollOffsetSnapshot: Equatable {
     let progress: CGFloat
     let bottomOverscroll: CGFloat
     let maxOffsetY: CGFloat
+    let contentHeight: CGFloat
+    let containerHeight: CGFloat
 }
 
 private struct InviteShareItem: Identifiable {
