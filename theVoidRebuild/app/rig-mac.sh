@@ -21,4 +21,4 @@ PY
 
 xcodegen -q --spec build/rig-project.yml --project-root . --project .
 xcodebuild test -project TheVoidRig.xcodeproj -scheme TheVoid -destination "id=$MAC" \
-  -derivedDataPath build/macrig -only-testing:TheVoidTests/CloudKitRigTests 2>&1 | grep -E "RIG|Test Case|error:|TEST (SUCCEEDED|FAILED)"
+  -skipMacroValidation -skipPackagePluginValidation -derivedDataPath build/macrig -only-testing:"${VOID_MAC_TESTS:-TheVoidTests/CloudKitRigTests}" 2>&1 | grep -E "RIG|DICTATION|Test Case|error:|TEST (SUCCEEDED|FAILED)"
