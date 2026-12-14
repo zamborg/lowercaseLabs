@@ -65,9 +65,15 @@ final class Engine {
     }
 
     /// Start loading the emotion model. The UI calls this after the first frame.
-    func warmUpClassifier() {}
+    func warmUpClassifier() {
+        guard !ProcessInfo.processInfo.arguments.contains("-noClassifier") else { return }
+        EmotionClassifier.shared.warmUp()
+    }
 
     /// Classify check-in text on a background task. Returns nil if there is no model,
     /// the text is empty, the model is unsure, or 300 ms pass. Never call on the launch path.
-    nonisolated func suggest(for text: String) async -> Suggestion? { nil }
+    nonisolated func suggest(for text: String) async -> Suggestion? {
+        guard !ProcessInfo.processInfo.arguments.contains("-noClassifier") else { return nil }
+        return await EmotionClassifier.shared.suggest(text)
+    }
 }

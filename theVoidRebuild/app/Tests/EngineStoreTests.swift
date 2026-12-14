@@ -17,6 +17,9 @@ final class EngineStoreTests: XCTestCase {
         XCTAssertEqual(first.map(\.createdAt), second.map(\.createdAt))
         XCTAssertEqual(first.map(\.words), second.map(\.words))
         XCTAssertTrue(first.contains { $0.text.isEmpty })
+        XCTAssertEqual(first.filter { $0.dotColors.count > 1 }.count, 800)
+        XCTAssertTrue(first.contains { Calendar.current.isDateInToday($0.createdAt) })
+        XCTAssertTrue(first.allSatisfy { $0.createdAt <= Date() })
         XCTAssertGreaterThan(Set(first.map { Calendar.current.startOfDay(for: $0.createdAt) }).count, 300)
     }
 
@@ -64,6 +67,9 @@ final class EngineStoreTests: XCTestCase {
         XCTAssertEqual(a.0, b.0)
         XCTAssertEqual(a.1, b.1)
         XCTAssertEqual(a.0.count, 4)
+        XCTAssertEqual(a.1.filter { $0.colors.count > 1 }.count, 128)
+        XCTAssertTrue(a.1.contains { Calendar.current.isDateInToday($0.hour) })
+        XCTAssertTrue(a.1.allSatisfy { $0.hour <= Date() })
         XCTAssertTrue(a.1.allSatisfy { $0.hour.timeIntervalSince1970.truncatingRemainder(dividingBy: 3600) == 0 })
     }
 }
