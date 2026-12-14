@@ -8,6 +8,7 @@ struct InputView: View {
     @Binding var text: String
     let isEditing: Bool
     let focusNonce: Int
+    var autoFocus: Bool = true
     var onInputReady: () -> Void = {}
     let onDone: () -> Void
     let onOpenTimeline: () -> Void
@@ -17,7 +18,7 @@ struct InputView: View {
     @State private var dictation = DictationController()
     @State private var selection = NSRange(location: 0, length: 0)
     @State private var externalEditRequest: ExternalTextEdit?
-    @State private var now = Date()
+    @State private var now = VoidClock.now
     @State private var breathe = false
 
     private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
@@ -31,6 +32,7 @@ struct InputView: View {
                 selection: $selection,
                 externalEdit: $externalEditRequest,
                 focusNonce: focusNonce,
+                autoFocus: autoFocus,
                 palette: palette,
                 onUserEdit: { range, replacementLength in
                     dictation.noteUserEdit(range: range, replacementLength: replacementLength)
@@ -55,7 +57,7 @@ struct InputView: View {
         }
         .background(palette.bg.ignoresSafeArea())
         .onAppear {
-            now = Date()
+            now = VoidClock.now
         }
         .onDisappear {
             if dictation.isListening {
@@ -201,6 +203,7 @@ private struct VoidTextEditor: UIViewRepresentable {
     @Binding var selection: NSRange
     @Binding var externalEdit: ExternalTextEdit?
     let focusNonce: Int
+    let autoFocus: Bool
     let palette: VoidPalette
     let onUserEdit: (_ range: NSRange, _ replacementLength: Int) -> Void
     let onInputReady: () -> Void
@@ -221,11 +224,13 @@ private struct VoidTextEditor: UIViewRepresentable {
         tv.autocorrectionType = .yes
         tv.accessibilityIdentifier = "input.text"
         tv.accessibilityLabel = "How are you, right now?"
-        tv.onMovedToWindow = { [weak tv] in
-            guard let tv else { return }
-            if !tv.isFirstResponder {
-                LaunchTiming.mark("focus.request")
-                tv.becomeFirstResponder()
+        if autoFocus {
+            tv.onMovedToWindow = { [weak tv] in
+                guard let tv else { return }
+                if !tv.isFirstResponder {
+                    LaunchTiming.mark("focus.request")
+                    tv.becomeFirstResponder()
+                }
             }
         }
 

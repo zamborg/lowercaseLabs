@@ -59,6 +59,10 @@ struct TimelineView: View {
     let onSelectCheckIn: (CheckIn) -> Void
     let onSelectFriendDot: (FriendDot, String) -> Void
     let onOpenSettings: () -> Void
+    var initialSegment: TimelineSegment = .you
+    var initialMode: TimelineViewMode = .rows
+    var overrideFriends: [FriendSummary]? = nil
+    var overrideFriendDots: [FriendDot]? = nil
 
     @Environment(Engine.self) private var engine
     @Environment(\.colorScheme) private var colorScheme
@@ -66,8 +70,40 @@ struct TimelineView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \CheckIn.createdAt, order: .forward) private var checkIns: [CheckIn]
 
-    @State private var segment: TimelineSegment = .you
-    @State private var mode: TimelineViewMode = .rows
+    @State private var segment: TimelineSegment
+    @State private var mode: TimelineViewMode
+
+    init(
+        newlySavedID: UUID?,
+        timelineRevision: Int,
+        pendingDeleteIDs: Set<UUID>,
+        undoToastVisible: Bool,
+        onUndoDelete: @escaping () -> Void,
+        onNewCheckIn: @escaping () -> Void,
+        onSelectCheckIn: @escaping (CheckIn) -> Void,
+        onSelectFriendDot: @escaping (FriendDot, String) -> Void,
+        onOpenSettings: @escaping () -> Void,
+        initialSegment: TimelineSegment = .you,
+        initialMode: TimelineViewMode = .rows,
+        overrideFriends: [FriendSummary]? = nil,
+        overrideFriendDots: [FriendDot]? = nil
+    ) {
+        self.newlySavedID = newlySavedID
+        self.timelineRevision = timelineRevision
+        self.pendingDeleteIDs = pendingDeleteIDs
+        self.undoToastVisible = undoToastVisible
+        self.onUndoDelete = onUndoDelete
+        self.onNewCheckIn = onNewCheckIn
+        self.onSelectCheckIn = onSelectCheckIn
+        self.onSelectFriendDot = onSelectFriendDot
+        self.onOpenSettings = onOpenSettings
+        self.initialSegment = initialSegment
+        self.initialMode = initialMode
+        self.overrideFriends = overrideFriends
+        self.overrideFriendDots = overrideFriendDots
+        _segment = State(initialValue: initialSegment)
+        _mode = State(initialValue: initialMode)
+    }
     @State private var youDays: [TimelineDayBucket] = []
     @State private var youMonths: [TimelineMonthBucket] = []
     @State private var checkInByID: [UUID: CheckIn] = [:]
@@ -576,7 +612,7 @@ struct TimelineView: View {
 
     private func rebuildYouBuckets() {
         let cal = Calendar.current
-        let now = Date()
+        let now = VoidClock.now
         var grouped: [Date: [TimelineDotItem]] = [:]
         var lookup: [UUID: CheckIn] = [:]
         lookup.reserveCapacity(checkIns.count)
@@ -617,12 +653,14 @@ struct TimelineView: View {
 
     private func rebuildFriendBuckets() {
         let cal = Calendar.current
-        let now = Date()
-        let nameByID = Dictionary(uniqueKeysWithValues: engine.friends.map { ($0.id, $0.displayName) })
-        let orderByID = Dictionary(uniqueKeysWithValues: engine.friends.enumerated().map { ($0.element.id, $0.offset) })
+        let now = VoidClock.now
+        let activeFriends = overrideFriends ?? engine.friends
+        let activeFriendDots = overrideFriendDots ?? engine.friendDots
+        let nameByID = Dictionary(uniqueKeysWithValues: activeFriends.map { ($0.id, $0.displayName) })
+        let orderByID = Dictionary(uniqueKeysWithValues: activeFriends.enumerated().map { ($0.element.id, $0.offset) })
 
         var byDay: [Date: [String: [FriendDotItem]]] = [:]
-        for dot in engine.friendDots {
+        for dot in activeFriendDots {
             let day = cal.startOfDay(for: dot.hour)
             // Hour ONLY (no minutes ever for friends)
             let hour = Double(cal.component(.hour, from: dot.hour))

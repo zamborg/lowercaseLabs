@@ -25,7 +25,7 @@ struct TagView: View {
     @State private var lastQuadrant: PadPoint.Quadrant
     @State private var thumbPulse = false
     @State private var saveDip = false
-    @State private var previewSeed = UUID().uuidString
+    @State private var previewSeed: String
     @State private var haptic = UIImpactFeedbackGenerator(style: .light)
 
     private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
@@ -36,6 +36,7 @@ struct TagView: View {
         initialPoint: PadPoint = .center,
         initialWords: [String] = [],
         initialShared: Bool? = nil,
+        previewSeed: String = UUID().uuidString,
         onBack: @escaping () -> Void,
         onSave: @escaping (_ point: PadPoint, _ words: [String], _ isShared: Bool, _ mlSuggested: Bool) -> Void
     ) {
@@ -51,6 +52,7 @@ struct TagView: View {
         _pickedWords = State(initialValue: initialWords)
         _isShared = State(initialValue: sharedDefault)
         _lastQuadrant = State(initialValue: initialPoint.quadrant)
+        _previewSeed = State(initialValue: previewSeed)
     }
 
     private var trimmedSnippet: String {
