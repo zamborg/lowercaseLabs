@@ -280,6 +280,34 @@ final class FlowTests: XCTestCase {
         app.buttons["Done"].tap()
     }
 
+    /// Regression test: denying notification permission for Daily reminder must keep the
+    /// explanation message visible instead of erasing it when reverting the toggle.
+    func testReminderDeniedShowsExplanation() {
+        let app = launch(args: ["-inMemory", "-openTimeline"])
+        XCTAssertTrue(app.buttons["timeline.settings"].waitForExistence(timeout: 5))
+        app.buttons["timeline.settings"].tap()
+
+        let reminderSwitch = app.switches["settings.reminder"]
+        XCTAssertTrue(reminderSwitch.waitForExistence(timeout: 3))
+        reminderSwitch.tap()
+
+        // If the simulator hasn't denied notifications yet, deny on the system alert.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let dontAllow = springboard.buttons["Don’t Allow"].exists
+            ? springboard.buttons["Don’t Allow"]
+            : springboard.buttons["Don't Allow"]
+        if dontAllow.waitForExistence(timeout: 2) {
+            dontAllow.tap()
+        }
+
+        let explanation = app.staticTexts["Notifications are off for void. Enable them in iOS Settings."]
+        XCTAssertTrue(
+            explanation.waitForExistence(timeout: 4),
+            "Denied reminder note was erased instead of staying visible"
+        )
+        XCTAssertEqual(reminderSwitch.value as? String, "0")
+    }
+
     /// Regression test: a short timeline (< 1 screen, e.g. a user's first few days) must keep
     /// Today's dots (in both Rows and Time of day) and the Friends invite button strictly above
     /// the bottom FAB (never hidden behind timeline.new).
