@@ -138,7 +138,12 @@ final class DictationController {
         let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
         let status = await AssetInventory.status(forModules: [transcriber])
         guard status == .installed else {
-            // Don't block a live tap on a large model download; fall back cleanly.
+            // Don't block a live tap on a model download: fall back now, and fetch the
+            // native model in the background so the next tap uses SpeechAnalyzer.
+            if status != .unsupported,
+               let request = try? await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+                Task.detached(priority: .utility) { try? await request.downloadAndInstall() }
+            }
             return false
         }
 
@@ -165,11 +170,8 @@ final class DictationController {
             let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
             let converterBox = AudioFormatConverterBox(from: naturalFormat, to: targetFormat)
 
-            inputNode.installTap(onBus: 0, bufferSize: 1024, format: naturalFormat) { buffer, _ in
-                if let converted = converterBox.convert(buffer) {
-                    continuation.yield(AnalyzerInput(buffer: converted))
-                }
-            }
+            inputNode.installTap(onBus: 0, bufferSize: 1024, format: nil,
+                                 block: AudioThread.analyzerTap(converterBox, continuation))
 
             engine.prepare()
             try engine.start()
@@ -246,9 +248,8 @@ final class DictationController {
             }
 
             let requestBox = UncheckedSendableBox(value: request)
-            inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-                requestBox.value.append(buffer)
-            }
+            inputNode.installTap(onBus: 0, bufferSize: 1024, format: nil,
+                                 block: AudioThread.requestTap(requestBox))
 
             engine.prepare()
             try engine.start()
@@ -257,10 +258,7 @@ final class DictationController {
             self.recognitionRequest = request
             self.isListening = true
 
-            self.recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
-                let transcript = result?.bestTranscription.formattedString
-                let isFinal = result?.isFinal ?? false
-                let hadError = error != nil
+            self.recognitionTask = recognizer.recognitionTask(with: request, resultHandler: AudioThread.recognitionHandler { [weak self] transcript, isFinal, hadError in
                 Task { @MainActor [weak self] in
                     guard let self, self.isListening else { return }
                     if let transcript {
@@ -270,7 +268,7 @@ final class DictationController {
                         self.stop()
                     }
                 }
-            }
+            })
         } catch {
             hintMessage = "Couldn't start dictation. Try again."
             stop()
@@ -314,6 +312,39 @@ final class DictationController {
     }
 
     private static func requestSpeechAuthorization() async -> SFSpeechRecognizerAuthorizationStatus {
+        await AudioThread.requestSpeechAuthorization()
+    }
+}
+
+// MARK: - Audio Thread Helpers (nonisolated for Swift 6 strict concurrency)
+
+/// Every callback the audio/speech frameworks invoke off the main thread is built here.
+/// A closure literal written inside the @MainActor controller inherits main-actor
+/// isolation, and Swift 6 traps (`_dispatch_assert_queue_fail`) when the realtime audio
+/// thread calls it. That was the TestFlight 2612140941 dictation crash.
+enum AudioThread {
+    static func analyzerTap(_ converter: AudioFormatConverterBox,
+                            _ continuation: AsyncStream<AnalyzerInput>.Continuation) -> AVAudioNodeTapBlock {
+        { buffer, _ in
+            if let converted = converter.convert(buffer) {
+                continuation.yield(AnalyzerInput(buffer: converted))
+            }
+        }
+    }
+
+    static func requestTap(_ box: UncheckedSendableBox<SFSpeechAudioBufferRecognitionRequest>) -> AVAudioNodeTapBlock {
+        { buffer, _ in box.value.append(buffer) }
+    }
+
+    static func recognitionHandler(
+        _ deliver: @escaping @Sendable (_ transcript: String?, _ isFinal: Bool, _ hadError: Bool) -> Void
+    ) -> (SFSpeechRecognitionResult?, (any Error)?) -> Void {
+        { result, error in
+            deliver(result?.bestTranscription.formattedString, result?.isFinal ?? false, error != nil)
+        }
+    }
+
+    static func requestSpeechAuthorization() async -> SFSpeechRecognizerAuthorizationStatus {
         await withCheckedContinuation { continuation in
             SFSpeechRecognizer.requestAuthorization { status in
                 continuation.resume(returning: status)
@@ -322,28 +353,31 @@ final class DictationController {
     }
 }
 
-// MARK: - Audio Thread Helpers (nonisolated for Swift 6 strict concurrency)
-
-private final class UncheckedSendableBox<T>: @unchecked Sendable {
+final class UncheckedSendableBox<T>: @unchecked Sendable {
     let value: T
     init(value: T) { self.value = value }
 }
 
-private final class AudioFormatConverterBox: @unchecked Sendable {
-    private let converter: AVAudioConverter?
+final class AudioFormatConverterBox: @unchecked Sendable {
+    // Touched only from the single audio tap thread.
+    private var converter: AVAudioConverter?
+    private var sourceFormat: AVAudioFormat
     private let targetFormat: AVAudioFormat
 
     init(from source: AVAudioFormat, to target: AVAudioFormat) {
         self.targetFormat = target
-        if source == target {
-            self.converter = nil
-        } else {
-            self.converter = AVAudioConverter(from: source, to: target)
-        }
+        self.sourceFormat = source
+        self.converter = source == target ? nil : AVAudioConverter(from: source, to: target)
     }
 
     func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
-        guard let converter else { return buffer }
+        // The hardware format can differ from what the input node reported before the
+        // engine started (seen: 44.1 kHz reported, 48 kHz delivered). Follow the buffers.
+        if buffer.format != sourceFormat {
+            sourceFormat = buffer.format
+            converter = buffer.format == targetFormat ? nil : AVAudioConverter(from: buffer.format, to: targetFormat)
+        }
+        guard let converter else { return buffer.format == targetFormat ? buffer : nil }
         let ratio = targetFormat.sampleRate / max(1, buffer.format.sampleRate)
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 16
         guard let outBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity) else {

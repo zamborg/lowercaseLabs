@@ -76,7 +76,23 @@ final class SharedRecordsTests: XCTestCase {
         do {
             _ = try await sync.makeInvite(displayName: "Offline")
             XCTFail("Invite cannot succeed without CloudKit")
-        } catch { XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet) }
+        } catch { XCTAssertEqual(error as? FriendsUnavailable, .disabled) }
+    }
+
+    /// TestFlight 2612140941 told a signed-in, online user to "sign in to iCloud" for
+    /// every failure. Only a missing account may ask the user to sign in.
+    func testInviteMessagesDistinguishAccountNetworkAndCloudKit() {
+        let signIn = Engine.inviteMessage(for: FriendsUnavailable.account(.noAccount))
+        XCTAssertTrue(signIn.contains("Sign in"))
+        for status in [CKAccountStatus.restricted, .temporarilyUnavailable, .couldNotDetermine] {
+            XCTAssertFalse(Engine.inviteMessage(for: FriendsUnavailable.account(status)).contains("Sign in"), "\(status)")
+        }
+        XCTAssertTrue(Engine.inviteMessage(for: CKError(.networkUnavailable)).contains("offline"))
+        XCTAssertTrue(Engine.inviteMessage(for: URLError(.notConnectedToInternet)).contains("offline"))
+        let server = Engine.inviteMessage(for: CKError(.permissionFailure))
+        XCTAssertFalse(server.contains("Sign in"))
+        XCTAssertTrue(server.contains("\(CKError.Code.permissionFailure.rawValue)"))
+        XCTAssertFalse(Engine.inviteMessage(for: FriendsUnavailable.disabled).contains("Sign in"))
     }
 
     func testDisabledCloudKitPersistsAndRestoresWithdrawalIntent() async throws {
