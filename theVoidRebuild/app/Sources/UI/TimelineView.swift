@@ -119,6 +119,9 @@ struct TimelineView: View {
     @State private var inviteShareItem: InviteShareItem?
     @State private var isUserDraggingScroll = false
     @State private var overscrollArmed = false
+    @State private var pinYouBottom = false
+    @State private var pinFriendsBottom = false
+    @State private var pinResetTask: Task<Void, Never>?
     @State private var pullHaptic = UIImpactFeedbackGenerator(style: .light)
 
     private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
@@ -182,16 +185,11 @@ struct TimelineView: View {
             ScrollPacing.setMode(newMode.rawValue)
             let anchorYou = youScrubber.progress > 0.9 || youScrubber.maxOffsetY <= 24
             let anchorFriends = friendsScrubber.progress > 0.9 || friendsScrubber.maxOffsetY <= 24
-            DispatchQueue.main.async {
-                if anchorYou { youScrollPosition.scrollTo(edge: .bottom) }
-                if anchorFriends { friendsScrollPosition.scrollTo(edge: .bottom) }
-            }
+            anchorBottomThroughTransition(you: anchorYou, friends: anchorFriends)
         }
         .onChange(of: inviteError) { _, newError in
             guard newError != nil else { return }
-            DispatchQueue.main.async {
-                friendsScrollPosition.scrollTo(edge: .bottom)
-            }
+            anchorBottomThroughTransition(you: false, friends: true)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -376,7 +374,9 @@ struct TimelineView: View {
             .onScrollPhaseChange { _, newPhase in
                 ScrollPacing.setActive(newPhase != .idle)
                 isUserDraggingScroll = (newPhase == .interacting)
-                if newPhase != .interacting {
+                if newPhase == .interacting {
+                    pinYouBottom = false
+                } else {
                     overscrollArmed = false
                 }
             }
@@ -388,11 +388,22 @@ struct TimelineView: View {
                     geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
                 )
                 let bottomOverscroll = geo.contentOffset.y - restingBottomOffset
-                return ScrollOffsetSnapshot(progress: progress, bottomOverscroll: bottomOverscroll, maxOffsetY: scrollable)
+                return ScrollOffsetSnapshot(
+                    progress: progress,
+                    bottomOverscroll: bottomOverscroll,
+                    maxOffsetY: scrollable,
+                    contentHeight: geo.contentSize.height,
+                    containerHeight: geo.containerSize.height
+                )
             } action: { _, snap in
                 youScrubber.maxOffsetY = snap.maxOffsetY
                 if !youScrubber.isDragging {
                     youScrubber.progress = snap.progress
+                }
+                if pinYouBottom && !isUserDraggingScroll && snap.bottomOverscroll < -1 {
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) { youScrollPosition.scrollTo(edge: .bottom) }
                 }
                 handleBottomOverscroll(snap.bottomOverscroll)
             }
@@ -445,7 +456,9 @@ struct TimelineView: View {
         .onScrollPhaseChange { _, newPhase in
             ScrollPacing.setActive(newPhase != .idle)
             isUserDraggingScroll = (newPhase == .interacting)
-            if newPhase != .interacting {
+            if newPhase == .interacting {
+                pinFriendsBottom = false
+            } else {
                 overscrollArmed = false
             }
         }
@@ -457,11 +470,22 @@ struct TimelineView: View {
                 geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
             )
             let bottomOverscroll = geo.contentOffset.y - restingBottomOffset
-            return ScrollOffsetSnapshot(progress: progress, bottomOverscroll: bottomOverscroll, maxOffsetY: scrollable)
+            return ScrollOffsetSnapshot(
+                progress: progress,
+                bottomOverscroll: bottomOverscroll,
+                maxOffsetY: scrollable,
+                contentHeight: geo.contentSize.height,
+                containerHeight: geo.containerSize.height
+            )
         } action: { _, snap in
             friendsScrubber.maxOffsetY = snap.maxOffsetY
             if !friendsScrubber.isDragging {
                 friendsScrubber.progress = snap.progress
+            }
+            if pinFriendsBottom && !isUserDraggingScroll && snap.bottomOverscroll < -1 {
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) { friendsScrollPosition.scrollTo(edge: .bottom) }
             }
             handleBottomOverscroll(snap.bottomOverscroll)
         }
@@ -603,6 +627,24 @@ struct TimelineView: View {
     }
 
     // MARK: - Bottom Overscroll Pull-Up Gesture
+
+    private func anchorBottomThroughTransition(you: Bool, friends: Bool) {
+        if you { pinYouBottom = true }
+        if friends { pinFriendsBottom = true }
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            if you { youScrollPosition.scrollTo(edge: .bottom) }
+            if friends { friendsScrollPosition.scrollTo(edge: .bottom) }
+        }
+        pinResetTask?.cancel()
+        pinResetTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            pinYouBottom = false
+            pinFriendsBottom = false
+        }
+    }
 
     private func handleBottomOverscroll(_ overscroll: CGFloat) {
         guard isUserDraggingScroll else {
@@ -990,6 +1032,8 @@ private struct ScrollOffsetSnapshot: Equatable {
     let progress: CGFloat
     let bottomOverscroll: CGFloat
     let maxOffsetY: CGFloat
+    let contentHeight: CGFloat
+    let containerHeight: CGFloat
 }
 
 private struct InviteShareItem: Identifiable {
