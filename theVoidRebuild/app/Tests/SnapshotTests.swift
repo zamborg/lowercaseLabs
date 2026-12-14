@@ -40,6 +40,10 @@ final class SnapshotTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        // Earlier unit tests may post UIApplication.didEnterBackgroundNotification, which
+        // pauses SwiftUI RenderBox/Canvas GPU rendering until foreground is restored.
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: UIApplication.shared)
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: UIApplication.shared)
         VoidClock.nowProvider = { Self.fixedNow }
         savedDisplayName = UserDefaults.standard.string(forKey: "displayName")
         savedShareDefault = VoidSettings.shareByDefault
