@@ -133,6 +133,23 @@ final class DictationLifecycleTests: XCTestCase {
         XCTAssertFalse(controller.isListening)
         controller.cancel()
     }
+
+    @MainActor func testEmptyAnalyzerResultDoesNotDisableTheFirstWordDeadline() async {
+        var fallbackReached = false
+        let controller = DictationController(audioSource: HoldingDictationSource(), requestSpeechPermission: {
+            fallbackReached = true
+            return .denied // Permission edge only; this test runs no recognizer.
+        })
+        controller.toggle(currentText: "kept", selection: NSRange(location: 4, length: 0)) { _, _ in
+            XCTFail("An empty result cannot edit the user's words")
+        }
+        controller.scheduleFirstResultDeadline(for: nil, within: .milliseconds(10))
+        controller.receiveAnalyzerTranscript("   ", isFinal: false)
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(fallbackReached, "An empty callback is not a first word")
+        XCTAssertFalse(controller.isListening)
+        controller.cancel()
+    }
     @MainActor private func assertLifecycleStop(_ notification: Notification.Name) async {
         let audio = HoldingDictationSource()
         let controller = DictationController(audioSource: audio)
