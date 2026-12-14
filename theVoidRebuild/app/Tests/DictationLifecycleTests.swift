@@ -118,6 +118,21 @@ final class DictationLifecycleTests: XCTestCase {
         XCTAssertTrue(controller.hintMessage?.contains("Speech") == true)
         XCTAssertNil(controller.recognizerUsed)
     }
+
+    @MainActor func testFirstResultTimeoutDoesNotCancelItsOwnFallback() async {
+        var permissionReached = false
+        let controller = DictationController(audioSource: HoldingDictationSource(), requestSpeechPermission: {
+            permissionReached = true
+            XCTAssertFalse(Task.isCancelled, "The timer must not cancel the task that is switching to the fallback recognizer")
+            return .denied // OS permission edge only; no recognizer is claimed here.
+        })
+        controller.toggle(currentText: "kept", selection: NSRange(location: 4, length: 0)) { _, _ in }
+        controller.scheduleFirstResultDeadline(for: nil, within: .milliseconds(10))
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(permissionReached)
+        XCTAssertFalse(controller.isListening)
+        controller.cancel()
+    }
     @MainActor private func assertLifecycleStop(_ notification: Notification.Name) async {
         let audio = HoldingDictationSource()
         let controller = DictationController(audioSource: audio)
