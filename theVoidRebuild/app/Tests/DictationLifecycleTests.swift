@@ -11,4 +11,15 @@ final class DictationLifecycleTests: XCTestCase {
         controller.toggle(currentText: "", selection: NSRange(location: 0, length: 0)) { _, _ in }
         XCTAssertFalse(controller.isListening, "A second tap must stop the pending start")
     }
+    @MainActor func testRecognitionErrorStopsWithRecoverableHint() {
+        let controller = DictationController()
+        controller.toggle(currentText: "kept", selection: NSRange(location: 4, length: 0)) { _, _ in }
+        controller.receiveLegacyTranscript(nil, isFinal: false, hadError: true)
+        XCTAssertFalse(controller.isListening)
+        XCTAssertFalse(controller.hintMessage?.isEmpty ?? true, "A failed recognizer must explain why the microphone stopped")
+        controller.toggle(currentText: "kept", selection: NSRange(location: 4, length: 0)) { _, _ in }
+        XCTAssertTrue(controller.isListening, "An error must permit a fresh tap")
+        controller.cancel()
+    }
 }
+
