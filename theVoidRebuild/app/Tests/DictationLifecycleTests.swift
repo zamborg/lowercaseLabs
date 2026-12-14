@@ -1,4 +1,6 @@
 import XCTest
+import AVFAudio
+import UIKit
 @testable import TheVoid
 
 final class DictationLifecycleTests: XCTestCase {
@@ -66,5 +68,44 @@ final class DictationLifecycleTests: XCTestCase {
         XCTAssertEqual(text, "First sentence. Second sentence.", "Replayed audio must replace the same hypothesis, not duplicate or discard prior final text")
         controller.cancel()
     }
+
+    @MainActor func testBackgroundStopsCaptureAndKeepsWords() async {
+        await assertLifecycleStop(UIApplication.didEnterBackgroundNotification)
+    }
+    @MainActor func testAudioInterruptionStopsCaptureAndKeepsWords() async {
+        await assertLifecycleStop(AVAudioSession.interruptionNotification)
+    }
+    @MainActor func testRouteChangeStopsCaptureAndKeepsWords() async {
+        await assertLifecycleStop(AVAudioSession.routeChangeNotification)
+    }
+    @MainActor private func assertLifecycleStop(_ notification: Notification.Name) async {
+        let audio = HoldingDictationSource()
+        let controller = DictationController(audioSource: audio)
+        var text = ""
+        controller.toggle(currentText: text, selection: NSRange(location: 0, length: 0)) { range, replacement in
+            text = (text as NSString).replacingCharacters(in: range, with: replacement)
+        }
+        controller.receiveLegacyTranscript("Keep these words", isFinal: false, hadError: false)
+        await Task.yield()
+        NotificationCenter.default.post(name: notification, object: nil)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(controller.isListening, "Lifecycle changes must release audio capture")
+        XCTAssertFalse(controller.isFinishing)
+        XCTAssertEqual(text, "Keep these words")
+        XCTAssertTrue(audio.stopped, "The real source boundary must be stopped")
+        controller.cancel()
+    }
 }
 
+
+@MainActor private final class HoldingDictationSource: DictationAudioSource {
+    let requiresMicrophonePermission = false
+    var stopped = false
+    private var continuation: AsyncThrowingStream<DictationAudioPacket, Error>.Continuation?
+    func start() throws -> AsyncThrowingStream<DictationAudioPacket, Error> {
+        let (stream, continuation) = AsyncThrowingStream<DictationAudioPacket, Error>.makeStream()
+        self.continuation = continuation
+        return stream
+    }
+    func stop() { stopped = true; continuation?.finish(); continuation = nil }
+}
