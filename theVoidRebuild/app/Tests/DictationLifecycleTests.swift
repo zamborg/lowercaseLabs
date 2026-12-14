@@ -51,5 +51,20 @@ final class DictationLifecycleTests: XCTestCase {
         XCTAssertEqual(text, "First sentence. Second sentence.")
         controller.cancel()
     }
+
+    @MainActor func testRuntimeFallbackKeepsOneActiveSessionAndReplacesReplayedHypothesis() {
+        let controller = DictationController()
+        var text = ""
+        controller.toggle(currentText: text, selection: NSRange(location: 0, length: 0)) { range, replacement in
+            text = (text as NSString).replacingCharacters(in: range, with: replacement)
+        }
+        controller.receiveAnalyzerTranscript("First sentence.", isFinal: true)
+        controller.receiveAnalyzerTranscript("Second", isFinal: false)
+        controller.prepareAnalyzerFallback()
+        XCTAssertTrue(controller.isListening, "Runtime fallback stays one stoppable session while changing recognizers")
+        controller.receiveLegacyTranscript("First sentence. Second sentence.", isFinal: false, hadError: false)
+        XCTAssertEqual(text, "First sentence. Second sentence.", "Replayed audio must replace the same hypothesis, not duplicate or discard prior final text")
+        controller.cancel()
+    }
 }
 
