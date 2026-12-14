@@ -21,6 +21,7 @@ import UIKit
     private var switchingTask: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
     private var rotationDeadline: Task<Void, Never>?
+    private var firstResultDeadline: Task<Void, Never>?
     private var generation = 0
     private var cycle = 0
     private var hasReceivedTranscript = false
@@ -98,6 +99,8 @@ import UIKit
         }
     }
 
+    static func warmUpIfAuthorized() { DictationAnalyzerWarmup.warmUpIfAuthorized() }
+
     private func valid(_ session: Int) -> Bool { generation == session && isListening && !Task.isCancelled }
 
     func noteUserEdit(range: NSRange, replacement: String) {
@@ -149,6 +152,7 @@ import UIKit
         isFinishing = false
         deadline?.cancel(); deadline = nil
         rotationDeadline?.cancel(); rotationDeadline = nil
+        firstResultDeadline?.cancel(); firstResultDeadline = nil
         activeTask?.cancel(); activeTask = nil
         resultsTask?.cancel(); resultsTask = nil
         switchingTask?.cancel(); switchingTask = nil
@@ -178,28 +182,25 @@ import UIKit
     }
 
     private func startAnalyzer(format: AVAudioFormat, session: Int) async -> Bool {
-        guard SpeechTranscriber.isAvailable,
-              let locale = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else { return false }
-        let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
-        let status = await AssetInventory.status(forModules: [transcriber])
-        guard valid(session) else { return false }
-        guard status == .installed else {
-            if status != .unsupported, let install = try? await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-                Task.detached(priority: .utility) { try? await install.downloadAndInstall() }
-            }
-            return false
-        }
-        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        guard let prepared = await DictationStartupDeadline.run(within: .milliseconds(1500), operation: {
+            await DictationAnalyzerWarmup.prepare(locale: self.locale)
+        }, onLateResult: { DictationAnalyzerWarmup.keep($0) }) else { return false }
+        let analyzer = prepared.analyzer
+        let transcriber = prepared.transcriber
+        let target = prepared.format
+        guard valid(session) else { await analyzer.cancelAndFinishNow(); return false }
         do {
-            let target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber], considering: format) ?? format
-            try await analyzer.prepareToAnalyze(in: target)
-            guard valid(session) else { await analyzer.cancelAndFinishNow(); return false }
             let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
             speechAnalyzer = analyzer
             inputContinuation = continuation
             analyzerConverter = AudioFormatConverterBox(from: format, to: target)
             recognizerUsed = "SpeechTranscriber (on-device)"
             try await analyzer.start(inputSequence: stream)
+            firstResultDeadline = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(1500))
+                guard !Task.isCancelled, let self, self.generation == session, self.speechAnalyzer === analyzer else { return }
+                await self.fallbackToLegacy(session: session)
+            }
             resultsTask = Task { [weak self] in
                 do {
                     for try await result in transcriber.results {
@@ -224,6 +225,7 @@ import UIKit
 
     func receiveAnalyzerTranscript(_ piece: String, isFinal: Bool) {
         guard isListening || isFinishing else { return }
+        firstResultDeadline?.cancel(); firstResultDeadline = nil
         hasReceivedTranscript = true
         applyStreamedTranscript(merge.analyzerTranscript(piece, isFinal: isFinal))
     }
@@ -231,6 +233,7 @@ import UIKit
     /// Keep capture and its editable hypothesis while the recognizer changes.
     func prepareAnalyzerFallback() {
         switching = true
+        firstResultDeadline?.cancel(); firstResultDeadline = nil
         inputContinuation?.finish(); inputContinuation = nil
         if let analyzer = speechAnalyzer { Task { await analyzer.cancelAndFinishNow() } }
         speechAnalyzer = nil
@@ -254,7 +257,9 @@ import UIKit
     }
 
     private func startLegacy(session: Int) async throws {
+        print("DICTATION_STAGE speechAuthorizationRequest")
         let auth = await AudioThread.requestSpeechAuthorization()
+        print("DICTATION_STAGE speechAuthorization=\(auth.rawValue)")
         guard generation == session, isListening || isFinishing, !Task.isCancelled else { throw CancellationError() }
         guard auth == .authorized else {
             fail("Speech recognition is off. Enable it in Settings to dictate.")
@@ -264,6 +269,12 @@ import UIKit
         var requireOnDevice = true
         #if DEBUG
         requireOnDevice = !allowServerRecognitionForTesting
+        #endif
+        #if DEBUG
+        if allowServerRecognitionForTesting {
+            recognizer?.supportsOnDeviceRecognition = false
+            print("DICTATION_SERVER capabilityAfterDisable=\(recognizer?.supportsOnDeviceRecognition ?? true)")
+        }
         #endif
         guard let recognizer, recognizer.isAvailable, !requireOnDevice || recognizer.supportsOnDeviceRecognition else {
             throw CocoaError(.featureUnsupported)
@@ -330,10 +341,6 @@ import UIKit
         guard !switching else { return }
         if let continuation = inputContinuation, let converted = analyzerConverter?.convert(packet.buffer) {
             continuation.yield(AnalyzerInput(buffer: converted))
-            if cycleSeconds >= 8, !hasReceivedTranscript {
-                let session = generation
-                switchingTask = Task { [weak self] in await self?.fallbackToLegacy(session: session) }
-            }
         } else { recognitionRequest?.append(packet.buffer) }
     }
 
