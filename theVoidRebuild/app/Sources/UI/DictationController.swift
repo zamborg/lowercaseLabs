@@ -94,6 +94,8 @@ final class DictationController {
         selection: NSRange,
         applyEdit: @escaping (_ range: NSRange, _ replacement: String) -> Void
     ) {
+        // Startup is already an active, stoppable session, before any suspension.
+        isListening = true
         let nsText = currentText as NSString
         let clampedLoc = max(0, min(selection.location, nsText.length))
         anchorUTF16 = clampedLoc
@@ -110,7 +112,7 @@ final class DictationController {
         self.applyEdit = applyEdit
 
         activeTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self, !Task.isCancelled else { return }
             let micGranted = await AVAudioApplication.requestRecordPermission()
             guard !Task.isCancelled else { return }
             guard micGranted else {
