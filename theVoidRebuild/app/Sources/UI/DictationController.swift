@@ -1,6 +1,7 @@
 import AVFAudio
 import Foundation
 import Speech
+import UIKit
 
 /// One capture source, one recognizer at a time, one replaceable text hypothesis.
 /// Audio exists only in memory, with replay bounded to the current 45-second cycle.
@@ -14,6 +15,7 @@ import Speech
     private let suppliedSource: (any DictationAudioSource)?
     private let locale: Locale
     private var source: (any DictationAudioSource)?
+    private var lifecycleObserver: DictationLifecycleObserver?
     private var activeTask: Task<Void, Never>?
     private var resultsTask: Task<Void, Never>?
     private var switchingTask: Task<Void, Never>?
@@ -58,6 +60,13 @@ import Speech
         merge = DictationTextMerge(text: currentText, selection: selection)
         self.applyEdit = applyEdit
         let session = generation
+        lifecycleObserver = DictationLifecycleObserver { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.generation == session, self.isListening || self.isFinishing else { return }
+                self.hintMessage = "Dictation stopped. Your words are kept."
+                self.cancel()
+            }
+        }
         activeTask = Task { [weak self] in
             guard let self, self.valid(session) else { return }
             let source = self.suppliedSource ?? MicrophoneDictationSource()
@@ -135,6 +144,7 @@ import Speech
 
     func cancel() {
         generation += 1
+        lifecycleObserver = nil
         isListening = false
         isFinishing = false
         deadline?.cancel(); deadline = nil
@@ -379,6 +389,9 @@ enum AudioThread {
         _ deliver: @escaping @Sendable (_ transcript: String?, _ isFinal: Bool, _ hadError: Bool) -> Void
     ) -> (SFSpeechRecognitionResult?, (any Error)?) -> Void {
         { result, error in
+            #if DEBUG
+            if let error { print("DICTATION_RECOGNIZER_ERROR \(error as NSError)") }
+            #endif
             deliver(result?.bestTranscription.formattedString, result?.isFinal ?? false, error != nil)
         }
     }
@@ -435,4 +448,17 @@ final class AudioFormatConverterBox: @unchecked Sendable {
         }
         return error == nil && outBuffer.frameLength > 0 ? outBuffer : nil
     }
+}
+
+/// Notification delivery is allowed on any thread. Like audio callbacks, this
+/// closure is created outside the MainActor controller; state changes hop back.
+private final class DictationLifecycleObserver: @unchecked Sendable {
+    private let tokens: [NSObjectProtocol]
+    init(_ stopped: @escaping @Sendable () -> Void) {
+        tokens = [UIApplication.didEnterBackgroundNotification, AVAudioSession.interruptionNotification,
+                  AVAudioSession.routeChangeNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in stopped() }
+        }
+    }
+    deinit { for token in tokens { NotificationCenter.default.removeObserver(token) } }
 }
