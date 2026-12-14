@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>The Void</string>
+	<string>void</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -24,12 +24,10 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<key>NSCameraUsageDescription</key>
-	<string>The Void keeps the photos you take with your messages, on this device.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>The Void records your voice notes on this device.</string>
+	<string>The Void turns your voice into text on this device. Audio is never stored.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>The Void transcribes your voice notes on this device.</string>
+	<string>The Void transcribes your check-ins on this device.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
@@ -45,7 +43,5 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
-	<key>VoidICloud</key>
-	<string>false</string>
 </dict>
 </plist>
