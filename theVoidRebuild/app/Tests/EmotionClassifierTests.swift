@@ -13,10 +13,15 @@ final class EmotionClassifierTests: XCTestCase {
         var suggested = 0
         var latencies: [Double] = []
         var misses: [String] = []
-        for (text, expected) in Self.checkins {
-            let start = ContinuousClock.now
-            let result = await classifier.suggest(text)
-            latencies.append(milliseconds(start.duration(to: .now)))
+        var reasons: [String: Int] = [:]
+        for (index, checkin) in Self.checkins.enumerated() {
+            let (text, expected) = checkin
+            let observed = await classifier.observeSuggestion(text)
+            let result = observed.suggestion
+            latencies.append(observed.elapsedMS)
+            reasons[observed.reason.rawValue, default: 0] += 1
+            print("CLASSIFIER_CASE index=\(index) expected=\(expected) elapsed_ms=\(observed.elapsedMS) reason=\(observed.reason.rawValue) text=\(text)")
+            XCTAssertNotEqual(observed.reason, .busy, "A sequential request after worker completion must not be dropped")
             if let result {
                 suggested += 1
                 XCTAssertTrue(result.words.allSatisfy { Feelings.position(of: $0) != nil })
@@ -26,7 +31,7 @@ final class EmotionClassifierTests: XCTestCase {
             } else { misses.append("\(text): abstained") }
         }
         latencies.sort()
-        let evidence = "CLASSIFIER_EVIDENCE iPhone 17 Pro simulator iOS 26.5; CPU only; cold_ms=\(coldMS); correct=\(correct)/40; suggestions=\(suggested)/40; p50_ms=\(latencies[19]); p95_ms=\(latencies[37]); max_ms=\(latencies.last!); misses=\(misses)"
+        let evidence = "CLASSIFIER_EVIDENCE iPhone 17 Pro simulator iOS 26.5; CPU only; cold_ms=\(coldMS); correct=\(correct)/40; suggestions=\(suggested)/40; p50_ms=\(latencies[19]); p95_ms=\(latencies[37]); max_ms=\(latencies.last!); reasons=\(reasons); misses=\(misses)"
         print(evidence)
         let attachment = XCTAttachment(string: evidence)
         attachment.name = "Classifier quadrant and timing evidence"
