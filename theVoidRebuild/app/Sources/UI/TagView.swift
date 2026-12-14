@@ -199,12 +199,27 @@ struct TagView: View {
         return ZStack {
             PadBackgroundView(cornerRadius: 32)
 
-            // 3 nearest vocabulary words drawn at their own positions on the pad.
+            // 3 nearest vocabulary words drawn at their own positions on the pad,
+            // gently nudged clear of the 40pt thumb circle so words stay legible.
             ForEach(nearestThree, id: \.name) { word in
                 let dist = word.point.distance(to: point)
                 let alpha = max(0, 1 - dist * 1.6)
-                let wx = max(32, min(size - 32, (word.point.pleasantness + 1) / 2 * size))
-                let wy = max(18, min(size - 18, (1 - word.point.energy) / 2 * size))
+                let rawX = (word.point.pleasantness + 1) / 2 * size
+                let rawY = (1 - word.point.energy) / 2 * size
+                let dx = rawX - thumbX
+                let dy = rawY - thumbY
+                let pixelDist = hypot(dx, dy)
+                let minClearance: CGFloat = 44
+                let shifted: CGPoint = {
+                    if pixelDist < minClearance {
+                        let ux = pixelDist > 0.5 ? dx / pixelDist : 0
+                        let uy = pixelDist > 0.5 ? dy / pixelDist : -1
+                        return CGPoint(x: thumbX + ux * minClearance, y: thumbY + uy * minClearance)
+                    }
+                    return CGPoint(x: rawX, y: rawY)
+                }()
+                let wx = max(42, min(size - 42, shifted.x))
+                let wy = max(18, min(size - 18, shifted.y))
 
                 if alpha > 0.01 {
                     Text(word.name)

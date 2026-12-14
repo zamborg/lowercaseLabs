@@ -108,6 +108,7 @@ struct CheckInDetailSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(palette.bg.ignoresSafeArea())
+        .presentationDetents([.fraction(0.72), .large])
         .presentationCornerRadius(30)
         .presentationDragIndicator(.hidden)
     }
