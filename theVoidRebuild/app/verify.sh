@@ -3,7 +3,7 @@
 # Stops on a failed build (never reports a stale binary). Lead extends this at integration.
 set -uo pipefail
 cd "$(dirname "$0")"
-DEST='platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5'
+DEST="platform=iOS Simulator,name=${VOID_SIM:-Void Lead},OS=26.5"   # each agent sets its own VOID_SIM
 mkdir -p build; export TEST_RUNNER_VOID_SHOTS="$PWD/build/shots"; rm -rf build/shots
 xcodegen generate >/dev/null || exit 1
 xcodebuild build-for-testing -project TheVoid.xcodeproj -scheme TheVoid -destination "$DEST" -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO > build/build.log 2>&1 \
