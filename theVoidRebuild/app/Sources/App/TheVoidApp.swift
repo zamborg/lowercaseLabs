@@ -4,6 +4,14 @@ import SwiftUI
 import UIKit
 
 @main
+@MainActor
+enum VoidAppEntry {
+    static func main() {
+        LaunchTiming.mark("main")
+        TheVoidApp.main()
+    }
+}
+
 struct TheVoidApp: App {
     @UIApplicationDelegateAdaptor(VoidAppDelegate.self) private var appDelegate
     @State private var engine = Engine()
@@ -22,11 +30,13 @@ struct TheVoidApp: App {
     }()
 
     var body: some Scene {
-        WindowGroup {
+        LaunchTiming.mark("app.body")
+        return WindowGroup {
             RootView()
                 .environment(engine)
                 .preferredColorScheme(forcedScheme)
                 .onAppear {
+                    LaunchTiming.observeFirstFrame()
                     VoidAppBridge.shared.attach(engine: engine)
                 }
                 .onOpenURL { engine.handle(url: $0) }

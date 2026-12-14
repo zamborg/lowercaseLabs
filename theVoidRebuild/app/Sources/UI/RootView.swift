@@ -51,7 +51,9 @@ struct RootView: View {
                     text: $draftText,
                     isEditing: editingCheckIn != nil,
                     focusNonce: inputFocusNonce,
+                    onInputReady: warmClassifierIfNeeded,
                     onDone: {
+                        warmClassifierIfNeeded()
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
                             screen = .tag
                         }
@@ -119,18 +121,17 @@ struct RootView: View {
         .sheet(isPresented: $showSettings) {
             SettingsSheet()
         }
-        .task {
-            // Load classifier lazily strictly AFTER the first frame.
-            guard !warmedClassifier else { return }
-            warmedClassifier = true
-            await Task.yield()
-            engine.warmUpClassifier()
-        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 commitPendingDeleteNow()
             }
         }
+    }
+
+    private func warmClassifierIfNeeded() {
+        guard !warmedClassifier else { return }
+        warmedClassifier = true
+        engine.warmUpClassifier()
     }
 
     // MARK: - Navigation Actions
