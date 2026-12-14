@@ -79,7 +79,8 @@ struct InputView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dictation: any DictationControlling
     @State private var selection = NSRange(location: 0, length: 0)
-    @State private var externalEditRequest: ExternalTextEdit?
+    @State private var textBridge = InputTextBridge()
+    @State private var doneTask: Task<Void, Never>?
     @State private var now = VoidClock.now
     @State private var breathe = false
 
@@ -114,12 +115,12 @@ struct InputView: View {
             VoidTextEditor(
                 text: $text,
                 selection: $selection,
-                externalEdit: $externalEditRequest,
+                bridge: textBridge,
                 focusNonce: focusNonce,
                 autoFocus: autoFocus,
                 palette: palette,
-                onUserEdit: { range, replacementLength in
-                    dictation.noteUserEdit(range: range, replacementLength: replacementLength)
+                onUserEdit: { range, replacement in
+                    dictation.noteUserEdit(range: range, replacement: replacement)
                 },
                 onInputReady: {
                     InputReadySignpost.emitOnce()
@@ -144,16 +145,18 @@ struct InputView: View {
             now = VoidClock.now
         }
         .onDisappear {
-            if dictation.isListening {
-                dictation.stop()
-            }
+            doneTask?.cancel()
+            doneTask = nil
+            dictation.cancel()
         }
     }
 
     private var topBar: some View {
         HStack {
             Button {
-                dictation.stop()
+                doneTask?.cancel()
+                doneTask = nil
+                dictation.cancel()
                 onOpenTimeline()
             } label: {
                 TimelineTriangleIcon()
@@ -184,8 +187,15 @@ struct InputView: View {
     private var bottomControls: some View {
         HStack(spacing: 14) {
             Button {
-                dictation.toggle(currentText: text, selection: selection) { range, replacement in
-                    externalEditRequest = ExternalTextEdit(range: range, replacement: replacement)
+                dictation.toggle(
+                    currentText: textBridge.currentText ?? text,
+                    selection: textBridge.currentSelection ?? selection
+                ) { range, replacement in
+                    textBridge.applySpeechEdit(
+                        range: range,
+                        replacement: replacement,
+                        desiredSelection: dictation.desiredSelection
+                    )
                 }
             } label: {
                 ZStack {
@@ -199,6 +209,8 @@ struct InputView: View {
                                 reduceMotion ? nil : .easeOut(duration: 1.3).repeatForever(autoreverses: false),
                                 value: breathe
                             )
+                            .onAppear { breathe = true }
+                            .onDisappear { breathe = false }
                     }
 
                     Circle()
@@ -212,15 +224,19 @@ struct InputView: View {
                 .frame(width: 64, height: 64)
             }
             .buttonStyle(ProbeButtonStyle(base: VoidPressStyle.round, id: "input.mic", handle: controlHandle))
+            .opacity(dictation.isFinishing ? 0.55 : 1)
+            .disabled(dictation.isFinishing)
             .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Dictate")
             .accessibilityIdentifier("input.mic")
-            .onChange(of: dictation.isListening) { _, listening in
-                breathe = listening
-            }
 
             Button {
-                dictation.stop()
-                onDone()
+                guard !dictation.isFinishing, doneTask == nil else { return }
+                doneTask = Task { @MainActor in
+                    defer { doneTask = nil }
+                    await dictation.finish()
+                    guard !Task.isCancelled else { return }
+                    onDone()
+                }
             } label: {
                 Text("Done")
                     .font(.system(size: 17, weight: .semibold))
@@ -230,6 +246,8 @@ struct InputView: View {
                     .background(palette.ink, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             }
             .buttonStyle(ProbeButtonStyle(base: VoidPressStyle.pill, id: "input.done", handle: controlHandle))
+            .opacity(dictation.isFinishing ? 0.55 : 1)
+            .disabled(dictation.isFinishing)
             .accessibilityIdentifier("input.done")
         }
         .padding(.horizontal, 20)
@@ -276,20 +294,31 @@ enum InputReadySignpost {
 
 // MARK: - Instant-Focus UITextView
 
-struct ExternalTextEdit: Equatable {
-    let id = UUID()
-    let range: NSRange
-    let replacement: String
+@MainActor
+private final class InputTextBridge {
+    weak var coordinator: VoidTextEditor.Coordinator?
+
+    var currentText: String? {
+        coordinator?.textView?.text
+    }
+
+    var currentSelection: NSRange? {
+        coordinator?.textView?.selectedRange
+    }
+
+    func applySpeechEdit(range: NSRange, replacement: String, desiredSelection: NSRange) {
+        coordinator?.applySpeechEdit(range: range, replacement: replacement, desiredSelection: desiredSelection)
+    }
 }
 
 private struct VoidTextEditor: UIViewRepresentable {
     @Binding var text: String
     @Binding var selection: NSRange
-    @Binding var externalEdit: ExternalTextEdit?
+    let bridge: InputTextBridge
     let focusNonce: Int
     let autoFocus: Bool
     let palette: VoidPalette
-    let onUserEdit: (_ range: NSRange, _ replacementLength: Int) -> Void
+    let onUserEdit: (_ range: NSRange, _ replacement: String) -> Void
     let onInputReady: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -320,6 +349,7 @@ private struct VoidTextEditor: UIViewRepresentable {
 
         context.coordinator.textView = tv
         context.coordinator.lastFocusNonce = focusNonce
+        bridge.coordinator = context.coordinator
         context.coordinator.applyStyleIfNeeded(to: tv, palette: palette)
         if !text.isEmpty {
             context.coordinator.setText(text, in: tv, palette: palette)
@@ -330,17 +360,10 @@ private struct VoidTextEditor: UIViewRepresentable {
 
     func updateUIView(_ tv: FocusTextView, context: Context) {
         context.coordinator.parent = self
+        bridge.coordinator = context.coordinator
         context.coordinator.applyStyleIfNeeded(to: tv, palette: palette)
 
-        if let edit = externalEdit, edit.id != context.coordinator.lastExternalEditID {
-            context.coordinator.lastExternalEditID = edit.id
-            context.coordinator.applyExternalEdit(edit, in: tv, palette: palette)
-            DispatchQueue.main.async {
-                if self.externalEdit?.id == edit.id {
-                    self.externalEdit = nil
-                }
-            }
-        } else if tv.text != text && !context.coordinator.isUpdatingBinding {
+        if tv.text != text && !context.coordinator.isUpdatingBinding {
             context.coordinator.setText(text, in: tv, palette: palette)
         }
 
@@ -354,12 +377,17 @@ private struct VoidTextEditor: UIViewRepresentable {
         }
     }
 
+    static func dismantleUIView(_ tv: FocusTextView, coordinator: Coordinator) {
+        if coordinator.parent.bridge.coordinator === coordinator {
+            coordinator.parent.bridge.coordinator = nil
+        }
+    }
+
     @MainActor
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: VoidTextEditor
         weak var textView: FocusTextView?
         var lastFocusNonce: Int = 0
-        var lastExternalEditID: UUID?
         var isUpdatingBinding = false
         private var lastAppliedIsDark: Bool?
         private var keyboardWillShowSeen = false
@@ -441,24 +469,35 @@ private struct VoidTextEditor: UIViewRepresentable {
             tv.selectedRange = NSRange(location: len, length: 0)
         }
 
-        func applyExternalEdit(_ edit: ExternalTextEdit, in tv: FocusTextView, palette: VoidPalette) {
+        func applySpeechEdit(range: NSRange, replacement: String, desiredSelection: NSRange) {
+            guard let tv = textView else { return }
             let current = (tv.text ?? "") as NSString
-            let safeLoc = max(0, min(edit.range.location, current.length))
-            let safeLen = max(0, min(edit.range.length, current.length - safeLoc))
+            let safeLoc = max(0, min(range.location, current.length))
+            let safeLen = max(0, min(range.length, current.length - safeLoc))
             let safeRange = NSRange(location: safeLoc, length: safeLen)
-            let updated = current.replacingCharacters(in: safeRange, with: edit.replacement)
 
-            let attrs = textAttributes(for: palette)
-            tv.attributedText = NSAttributedString(string: updated, attributes: attrs)
+            let attrs = textAttributes(for: parent.palette)
+            isUpdatingBinding = true
+            defer { isUpdatingBinding = false }
+
+            tv.textStorage.beginEditing()
+            tv.textStorage.replaceCharacters(
+                in: safeRange,
+                with: NSAttributedString(string: replacement, attributes: attrs)
+            )
+            tv.textStorage.endEditing()
             tv.typingAttributes = attrs
-            let newCursor = safeLoc + (edit.replacement as NSString).length
-            tv.selectedRange = NSRange(location: newCursor, length: 0)
+
+            let updated = tv.text ?? ""
+            let updatedLength = (updated as NSString).length
+            let selLoc = max(0, min(desiredSelection.location, updatedLength))
+            let selLen = max(0, min(desiredSelection.length, updatedLength - selLoc))
+            let clampedSelection = NSRange(location: selLoc, length: selLen)
+            tv.selectedRange = clampedSelection
             tv.placeholderLabel.isHidden = !updated.isEmpty
 
-            isUpdatingBinding = true
             parent.text = updated
-            parent.selection = tv.selectedRange
-            isUpdatingBinding = false
+            parent.selection = clampedSelection
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
@@ -475,7 +514,7 @@ private struct VoidTextEditor: UIViewRepresentable {
             shouldChangeTextIn range: NSRange,
             replacementText text: String
         ) -> Bool {
-            parent.onUserEdit(range, (text as NSString).length)
+            parent.onUserEdit(range, text)
             return true
         }
 
@@ -490,6 +529,7 @@ private struct VoidTextEditor: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
+            guard !isUpdatingBinding else { return }
             let sel = textView.selectedRange
             if parent.selection != sel {
                 parent.selection = sel
