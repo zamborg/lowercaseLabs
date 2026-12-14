@@ -105,6 +105,9 @@ These happened. Don't repeat them.
 - **A main-actor closure crashed dictation on the phone.** The mic tap was a closure literal inside a `@MainActor` class; Swift 6 traps when AVAudioEngine calls it on its audio thread, and simulator flows never delivered a mic buffer. → *Build every framework callback in a nonisolated helper and test it on the framework's own thread.*
 - **Production lacked `cloudkit.share`, so every invite failed.** Development only creates it on the first saved share, and friends had never run on real CloudKit before the schema was deployed. A catch-all "sign in to iCloud" message hid the real error. → *Run `app/rig-mac.sh` (real CloudKit, signed iOS app on this Mac) and diff the dev export against prod before any production deploy; never collapse errors into one message.*
 
+- **A long dictation test passed while losing its last cycle.** A word-count threshold accepted the first 45 seconds of a 68-second clip. → *Put a unique sentence beyond the boundary and assert that exact tail survives.*
+- **Audio setup triggered its own route-change cleanup.** Observing every route notification canceled the mic during setCategory. → *Distinguish our category changes from a disconnected or reconfigured route.*
+
 When something new goes wrong, add it here in one line: what happened, and the rule it teaches.
 
 ## Milestones
