@@ -16,6 +16,8 @@ final class DictationController {
 
     private var audioEngine: AVAudioEngine?
     private var activeTask: Task<Void, Never>?
+    private var finishDeadline: Task<Void, Never>?
+    private var hasReceivedTranscript = false
     private var recognitionTask: SFSpeechRecognitionTask?
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var speechAnalyzer: SpeechAnalyzer?
@@ -29,6 +31,7 @@ final class DictationController {
         selection: NSRange,
         applyEdit: @escaping (_ range: NSRange, _ replacement: String) -> Void
     ) {
+        guard !isFinishing else { return }
         if isListening {
             stop()
         } else {
@@ -37,17 +40,63 @@ final class DictationController {
         }
     }
 
-    // API scaffold for synchronous text delivery and final-drain integration.
-    // The next red→green change supplies bounded finalization semantics.
-    func finish() async { stop() }
-    func cancel() { stop() }
+    /// End capture, then retain the decoder until its final result (bounded to 2 s).
+    func finish() async {
+        if isListening { stop() }
+        while isFinishing, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    func stop() {
+        guard isListening else { return }
+        isListening = false
+        guard hasReceivedTranscript || recognitionRequest != nil || speechAnalyzer != nil else {
+            cancel()
+            return
+        }
+        isFinishing = true
+        stopAudioInput()
+        recognitionRequest?.endAudio()
+        inputContinuation?.finish()
+        inputContinuation = nil
+        if let analyzer = speechAnalyzer {
+            Task { [weak self] in
+                try? await analyzer.finalizeAndFinishThroughEndOfInput()
+                guard let self, self.speechAnalyzer === analyzer else { return }
+                self.cancel()
+            }
+        } else if recognitionRequest == nil {
+            // Deterministic callback ingress has no framework task to keep alive.
+            activeTask?.cancel()
+        }
+        finishDeadline = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            self?.cancel()
+        }
+    }
+
+    private func stopAudioInput() {
+        if let engine = audioEngine {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            audioEngine = nil
+        }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
     func noteUserEdit(range: NSRange, replacement: String) {
         guard isListening else { return }
         merge.noteUserEdit(range: range, replacement: replacement)
     }
 
-    func stop() {
+    /// Immediate lifecycle cancellation keeps the displayed partial, releases all resources.
+    func cancel() {
         isListening = false
+        isFinishing = false
+        finishDeadline?.cancel()
+        finishDeadline = nil
         activeTask?.cancel()
         activeTask = nil
 
@@ -89,6 +138,7 @@ final class DictationController {
         isListening = true
         merge = DictationTextMerge(text: currentText, selection: selection)
         self.applyEdit = applyEdit
+        hasReceivedTranscript = false
 
         activeTask = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
@@ -165,7 +215,7 @@ final class DictationController {
             try await analyzer.start(inputSequence: stream)
 
             for try await result in transcriber.results {
-                guard !Task.isCancelled, self.isListening else { break }
+                guard !Task.isCancelled, self.isListening || self.isFinishing else { break }
                 let piece = String(result.text.characters)
                 let combined = self.merge.analyzerTranscript(piece, isFinal: result.isFinal)
                 self.applyStreamedTranscript(combined)
@@ -246,12 +296,15 @@ final class DictationController {
 
     /// The same ingress used by the real framework callback and deterministic merge/lifecycle tests.
     func receiveLegacyTranscript(_ transcript: String?, isFinal: Bool, hadError: Bool) {
-        guard isListening else { return }
-        if let transcript { applyStreamedTranscript(transcript) }
+        guard isListening || isFinishing else { return }
+        if let transcript {
+            hasReceivedTranscript = true
+            applyStreamedTranscript(transcript)
+        }
         if hadError {
             hintMessage = "Dictation stopped. Your words are kept. Tap the mic to try again."
-            stop()
-        } else if isFinal { stop() }
+            cancel()
+        } else if isFinal { cancel() }
     }
 
     private func applyStreamedTranscript(_ raw: String) {
