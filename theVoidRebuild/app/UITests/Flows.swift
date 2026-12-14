@@ -13,6 +13,28 @@ final class FlowTests: XCTestCase {
         return app
     }
 
+    /// TestFlight 2612140941 crashed on tapping the mic. Tap it, allow access, let it
+    /// listen, and the app must still be in the foreground with the field intact.
+    func testDictationTapNeverCrashes() {
+        let app = launch(args: ["-inMemory"])
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let textView = app.textViews["input.text"]
+        XCTAssertTrue(textView.waitForExistence(timeout: 5))
+        textView.typeText("Before dictation")
+        app.buttons["input.mic"].tap()
+        for _ in 0..<2 {   // microphone, then speech recognition, if the system asks
+            let allow = springboard.buttons.matching(NSPredicate(format: "label IN {'Allow', 'OK'}")).firstMatch
+            if allow.waitForExistence(timeout: 3) { allow.tap() }
+        }
+        sleep(3)
+        XCTAssertEqual(app.state, .runningForeground, "dictation must never take the app down")
+        let mic = app.buttons["input.mic"]
+        if mic.exists, mic.isHittable { mic.tap() }
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertTrue((textView.value as? String ?? "").contains("Before dictation"))
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "dictation-after-tap"; shot.lifetime = .keepAlways; add(shot)
+    }
+
     /// Hand check-in: launch straight into focused input -> type -> Done ->
     /// one drag on pad + Save -> dot appears in timeline.
     func testHandCheckInFlow() {

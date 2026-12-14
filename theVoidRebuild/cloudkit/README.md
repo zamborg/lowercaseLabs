@@ -95,3 +95,13 @@ iCloud.com.lowercaseLabs.void → Development → Schema → Deploy Schema Chang
 Review CD_CheckIn, SharedDot, FriendProfile, Invite and InviteClaim, retain the
 existing legacy types, and deploy to Production. TestFlight uses Production.
 This exact click remains Zubin's action; no production deployment was attempted.
+
+Signed Mac rig and the missing share type (2026-12-14)
+
+`app/rig-mac.sh` runs `Tests/CloudKitRigTests` inside the iOS app on this Apple-silicon
+Mac, signed with the "Void Mac Dev" development profile (this Mac is a registered device),
+against the Mac's iCloud account in the Development environment. Its first run created a
+real invite share. Only then did the Development schema gain the system type
+`cloudkit.share`; Production, deployed earlier, did not have it, which is why TestFlight
+2612140941 failed every invite. Before any production deploy: run the rig, export both
+schemas with cktool, and diff them.

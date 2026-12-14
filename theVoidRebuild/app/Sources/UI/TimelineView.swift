@@ -441,7 +441,7 @@ struct TimelineView: View {
                             let url = try await engine.makeInvite()
                             inviteShareItem = InviteShareItem(url: url)
                         } catch {
-                            inviteError = "Sign in to iCloud and go online to invite a friend."
+                            inviteError = Engine.inviteMessage(for: error)
                         }
                     }
                 } label: {

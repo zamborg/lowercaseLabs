@@ -102,6 +102,8 @@ These happened. Don't repeat them.
 - **The first upload was rejected for device family.** The target built for iPhone and iPad while declaring portrait only, and App Store Connect refuses that. `--archive-only` can't catch it. → *Check `UIDeviceFamily` in the archive, and expect a first upload to surface things the archive doesn't.*
 
 - **A completion raced its cleanup.** The classifier resumed its caller before clearing the busy flag; changing queue QoS exposed silent drops in sequential requests. → *Release worker ownership before resuming a continuation, and record why an optional result was nil.*
+- **A main-actor closure crashed dictation on the phone.** The mic tap was a closure literal inside a `@MainActor` class; Swift 6 traps when AVAudioEngine calls it on its audio thread, and simulator flows never delivered a mic buffer. → *Build every framework callback in a nonisolated helper and test it on the framework's own thread.*
+- **Production lacked `cloudkit.share`, so every invite failed.** Development only creates it on the first saved share, and friends had never run on real CloudKit before the schema was deployed. A catch-all "sign in to iCloud" message hid the real error. → *Run `app/rig-mac.sh` (real CloudKit, signed iOS app on this Mac) and diff the dev export against prod before any production deploy; never collapse errors into one message.*
 
 When something new goes wrong, add it here in one line: what happened, and the rule it teaches.
 

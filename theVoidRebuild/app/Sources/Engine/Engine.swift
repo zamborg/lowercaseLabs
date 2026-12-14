@@ -80,9 +80,37 @@ final class Engine {
         }
     }
 
-    /// An invite link to send to a friend. Throws when offline / no iCloud account.
+    /// An invite link to send to a friend. Throws `FriendsUnavailable` or the CloudKit error.
     func makeInvite() async throws -> URL {
-        try await friendSync.makeInvite(displayName: displayName)
+        do { return try await friendSync.makeInvite(displayName: displayName) }
+        catch {
+            log.error("Invite failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
+    }
+
+    /// One quiet, honest line per failure. Account problems, being offline and CloudKit
+    /// errors are different things; only a missing account asks the user to sign in.
+    nonisolated static func inviteMessage(for error: any Error) -> String {
+        if case FriendsUnavailable.account(let status) = error {
+            switch status {
+            case .noAccount: return "Sign in to iCloud in Settings to invite a friend."
+            case .restricted: return "iCloud is restricted on this iPhone."
+            case .temporarilyUnavailable: return "iCloud is still setting up. Try again in a moment."
+            default: return "Couldn't check iCloud. Try again in a moment."
+            }
+        }
+        if case FriendsUnavailable.disabled = error { return "Friends aren't available in this build." }
+        if let ck = error as? CKError {
+            switch ck.code {
+            case .networkUnavailable, .networkFailure: return "You're offline. Try again when you're connected."
+            case .serviceUnavailable, .requestRateLimited, .zoneBusy: return "iCloud is busy. Try again in a moment."
+            case .notAuthenticated: return "Sign in to iCloud in Settings to invite a friend."
+            default: return "Couldn't create an invite (iCloud error \(ck.code.rawValue))."
+            }
+        }
+        if error is URLError { return "You're offline. Try again when you're connected." }
+        return "Couldn't create an invite. Try again."
     }
 
     /// Incoming invite links (and CKShare metadata routed here by the app delegate).
@@ -139,4 +167,10 @@ final class Engine {
         defer { os_signpost(.end, log: log, name: "ClassifyCheckIn", signpostID: signpost) }
         return await EmotionClassifier.shared.suggest(text)
     }
+}
+
+enum FriendsUnavailable: Error, Equatable {
+    case account(CKAccountStatus)
+    /// Simulator and fixture launches never construct a CloudKit container.
+    case disabled
 }

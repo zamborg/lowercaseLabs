@@ -64,7 +64,7 @@ actor FriendSync {
     }
 
     private func container() throws -> CKContainer {
-        guard enabled else { throw URLError(.notConnectedToInternet) }
+        guard enabled else { throw FriendsUnavailable.disabled }
         if let cloud { return cloud }
         let result = CKContainer(identifier: "iCloud.com.lowercaseLabs.void")
         cloud = result
@@ -77,7 +77,8 @@ actor FriendSync {
     private func prepare() async throws -> CKContainer {
         restoreIfNeeded()
         let cloud = try container()
-        guard try await cloud.accountStatus() == .available else { throw CKError(.notAuthenticated) }
+        let status = try await cloud.accountStatus()
+        guard status == .available else { throw FriendsUnavailable.account(status) }
         let user = try await cloud.userRecordID().recordName
         if ownerID != user { initialized = false; ownerID = user }
         if !initialized {
