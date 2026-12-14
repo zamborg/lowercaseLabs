@@ -2,233 +2,212 @@ import AVFAudio
 import Foundation
 import Speech
 
-/// On-device streaming dictation controller.
-/// Uses iOS 26 `SpeechAnalyzer`/`SpeechTranscriber` when available & installed,
-/// falling back to on-device `SFSpeechRecognizer` (`requiresOnDeviceRecognition = true`).
-/// Audio is never written to disk. Permissions are requested only when the user taps the mic.
-@MainActor
-@Observable
-final class DictationController {
+/// One capture source, one recognizer at a time, one replaceable text hypothesis.
+/// Audio exists only in memory, with replay bounded to the current 45-second cycle.
+@MainActor @Observable final class DictationController {
     private(set) var isListening = false
     private(set) var isFinishing = false
-    var desiredSelection: NSRange { merge.selection }
     private(set) var hintMessage: String?
+    private(set) var recognizerUsed: String?
+    var desiredSelection: NSRange { merge.selection }
 
-    private var audioEngine: AVAudioEngine?
+    private let suppliedSource: (any DictationAudioSource)?
+    private let locale: Locale
+    private var source: (any DictationAudioSource)?
     private var activeTask: Task<Void, Never>?
-    private var finishDeadline: Task<Void, Never>?
-    private var hasReceivedTranscript = false
-    private var recognitionTask: SFSpeechRecognitionTask?
-    private var legacyRecognizer: SFSpeechRecognizer?
-    private let requestRouter = DictationRequestRouter()
+    private var resultsTask: Task<Void, Never>?
+    private var switchingTask: Task<Void, Never>?
+    private var deadline: Task<Void, Never>?
+    private var rotationDeadline: Task<Void, Never>?
     private var generation = 0
-    private var legacyCycle = 0
-    private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
+    private var cycle = 0
+    private var hasReceivedTranscript = false
+    private var switching = false
+    private var rotating = false
+    private var packets: [DictationAudioPacket] = []
+    private var pending: [DictationAudioPacket] = []
+    private var cycleSeconds = 0.0
+    private var inputConverter: AudioFormatConverterBox?
+    private var analyzerConverter: AudioFormatConverterBox?
     private var speechAnalyzer: SpeechAnalyzer?
     private var inputContinuation: AsyncStream<AnalyzerInput>.Continuation?
-
+    private var legacyRecognizer: SFSpeechRecognizer?
+    private var recognitionTask: SFSpeechRecognitionTask?
+    private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var merge = DictationTextMerge(text: "", selection: NSRange(location: 0, length: 0))
-    private var applyEdit: ((_ range: NSRange, _ replacement: String) -> Void)?
+    private var applyEdit: ((NSRange, String) -> Void)?
 
-    func toggle(
-        currentText: String,
-        selection: NSRange,
-        applyEdit: @escaping (_ range: NSRange, _ replacement: String) -> Void
-    ) {
+    #if DEBUG
+    // Test-only server substitution for synthetic fixtures. Release always requires on-device ASR.
+    var allowServerRecognitionForTesting = false
+    var useLegacyRecognizerForTesting = false
+    #endif
+
+    init(audioSource: (any DictationAudioSource)? = nil, locale: Locale = .current) {
+        suppliedSource = audioSource
+        self.locale = locale
+    }
+
+    func toggle(currentText: String, selection: NSRange, applyEdit: @escaping (NSRange, String) -> Void) {
         guard !isFinishing else { return }
-        if isListening {
-            stop()
-        } else {
-            hintMessage = nil
-            start(currentText: currentText, selection: selection, applyEdit: applyEdit)
+        if isListening { stop(); return }
+        isListening = true // Includes permissions and setup: a second tap always stops.
+        hintMessage = nil
+        recognizerUsed = nil
+        hasReceivedTranscript = false
+        merge = DictationTextMerge(text: currentText, selection: selection)
+        self.applyEdit = applyEdit
+        let session = generation
+        activeTask = Task { [weak self] in
+            guard let self, self.valid(session) else { return }
+            let source = self.suppliedSource ?? MicrophoneDictationSource()
+            self.source = source
+            if source.requiresMicrophonePermission {
+                let granted = await AVAudioApplication.requestRecordPermission()
+                guard self.valid(session) else { return }
+                guard granted else { self.fail("Microphone access is off. Enable it in Settings to dictate."); return }
+            }
+            do {
+                let stream = try source.start()
+                for try await packet in stream {
+                    guard self.valid(session) else { return }
+                    if self.inputConverter == nil {
+                        let normalized = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!
+                        self.inputConverter = AudioFormatConverterBox(from: packet.buffer.format, to: normalized)
+                        try await self.configureRecognizer(format: normalized, session: session)
+                    }
+                    guard self.valid(session) else { return }
+                    guard let converted = self.inputConverter?.convert(packet.buffer) else {
+                        self.fail("Couldn't read the microphone audio. Tap the mic to try again."); return
+                    }
+                    self.ingest(DictationAudioPacket(buffer: converted))
+                }
+                guard self.valid(session) else { return }
+                self.stop() // Empty/silent files have a finite end, just like a mic stop.
+            } catch is CancellationError { }
+            catch { if self.valid(session) { self.fail("Couldn't start dictation. Your words are kept. Try again.") } }
         }
     }
 
-    /// End capture, then retain the decoder until its final result (bounded to 2 s).
+    private func valid(_ session: Int) -> Bool { generation == session && isListening && !Task.isCancelled }
+
+    func noteUserEdit(range: NSRange, replacement: String) {
+        guard isListening || isFinishing else { return }
+        merge.noteUserEdit(range: range, replacement: replacement)
+    }
+    func noteUserEdit(range: NSRange, replacementLength: Int) {
+        guard isListening || isFinishing else { return }
+        merge.noteUserEdit(range: range, replacementLength: replacementLength)
+    }
+
     func finish() async {
-        if isListening { stop() }
-        while isFinishing, !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        stop()
+        while isFinishing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
     func stop() {
         guard isListening else { return }
         isListening = false
-        guard hasReceivedTranscript || recognitionRequest != nil || speechAnalyzer != nil else {
-            cancel()
-            return
-        }
+        source?.stop()
+        guard hasReceivedTranscript || recognitionRequest != nil || speechAnalyzer != nil else { cancel(); return }
         isFinishing = true
-        stopAudioInput()
         recognitionRequest?.endAudio()
         inputContinuation?.finish()
         inputContinuation = nil
         if let analyzer = speechAnalyzer {
-            Task { [weak self] in
-                try? await analyzer.finalizeAndFinishThroughEndOfInput()
-                guard let self, self.speechAnalyzer === analyzer else { return }
-                self.cancel()
+            let session = generation
+            switchingTask = Task { [weak self] in
+                do { try await analyzer.finalizeAndFinishThroughEndOfInput() } catch { }
+                guard let self, self.generation == session else { return }
+                await self.resultsTask?.value
+                guard self.generation == session else { return }
+                if !self.hasReceivedTranscript { await self.fallbackToLegacy(session: session) }
+                else { self.cancel() }
             }
-        } else if recognitionRequest == nil {
-            // Deterministic callback ingress has no framework task to keep alive.
-            activeTask?.cancel()
-        }
-        finishDeadline = Task { [weak self] in
+        } else if recognitionRequest == nil { activeTask?.cancel() }
+        let session = generation
+        deadline = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else { return }
-            self?.cancel()
+            guard !Task.isCancelled, let self, self.generation == session else { return }
+            self.cancel() // Preserve the latest displayed hypothesis if no final ever arrives.
         }
     }
 
-    private func stopAudioInput() {
-        if let engine = audioEngine {
-            engine.inputNode.removeTap(onBus: 0)
-            engine.stop()
-            audioEngine = nil
-        }
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
-
-    func noteUserEdit(range: NSRange, replacement: String) {
-        guard isListening else { return }
-        merge.noteUserEdit(range: range, replacement: replacement)
-    }
-
-    /// Immediate lifecycle cancellation keeps the displayed partial, releases all resources.
     func cancel() {
+        generation += 1
         isListening = false
         isFinishing = false
-        finishDeadline?.cancel()
-        finishDeadline = nil
-        activeTask?.cancel()
-        activeTask = nil
-
-        inputContinuation?.finish()
-        inputContinuation = nil
-
-        if let engine = audioEngine {
-            engine.inputNode.removeTap(onBus: 0)
-            engine.stop()
-            audioEngine = nil
-        }
-
-        requestRouter.set(nil)
-        recognitionRequest?.endAudio()
-        recognitionRequest = nil
+        deadline?.cancel(); deadline = nil
+        rotationDeadline?.cancel(); rotationDeadline = nil
+        activeTask?.cancel(); activeTask = nil
+        resultsTask?.cancel(); resultsTask = nil
+        switchingTask?.cancel(); switchingTask = nil
+        source?.stop(); source = nil
+        inputContinuation?.finish(); inputContinuation = nil
+        if let analyzer = speechAnalyzer { Task { await analyzer.cancelAndFinishNow() } }
+        speechAnalyzer = nil
+        recognitionRequest?.endAudio(); recognitionRequest = nil
+        recognitionTask?.cancel(); recognitionTask = nil
         legacyRecognizer = nil
-        generation += 1
-        recognitionTask?.cancel()
-        recognitionTask = nil
-
-        if let analyzer = speechAnalyzer {
-            speechAnalyzer = nil
-            Task { await analyzer.cancelAndFinishNow() }
-        }
-
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        inputConverter = nil; analyzerConverter = nil
+        packets.removeAll(); pending.removeAll(); cycleSeconds = 0
+        switching = false; rotating = false
         applyEdit = nil
     }
 
-    /// Called when the user types or deletes inside the field while dictation is live.
-    func noteUserEdit(range: NSRange, replacementLength: Int) {
-        guard isListening else { return }
-        merge.noteUserEdit(range: range, replacementLength: replacementLength)
+    private func fail(_ message: String) { hintMessage = message; cancel() }
+
+    private func configureRecognizer(format: AVAudioFormat, session: Int) async throws {
+        var tryAnalyzer = true
+        #if DEBUG
+        tryAnalyzer = !useLegacyRecognizerForTesting && !allowServerRecognitionForTesting
+        #endif
+        if tryAnalyzer, await startAnalyzer(format: format, session: session) { return }
+        guard valid(session) else { throw CancellationError() }
+        try await startLegacy(session: session)
     }
 
-    private func start(
-        currentText: String,
-        selection: NSRange,
-        applyEdit: @escaping (_ range: NSRange, _ replacement: String) -> Void
-    ) {
-        // Startup is already an active, stoppable session, before any suspension.
-        isListening = true
-        merge = DictationTextMerge(text: currentText, selection: selection)
-        self.applyEdit = applyEdit
-        hasReceivedTranscript = false
-
-        activeTask = Task { [weak self] in
-            guard let self, !Task.isCancelled else { return }
-            let micGranted = await AVAudioApplication.requestRecordPermission()
-            guard !Task.isCancelled else { return }
-            guard micGranted else {
-                self.hintMessage = "Microphone access is off. Enable it in Settings to dictate."
-                self.stop()
-                return
-            }
-
-            if await self.tryStartSpeechAnalyzer() {
-                return
-            }
-            guard !Task.isCancelled else { return }
-            await self.startLegacyOnDeviceRecognizer()
-        }
-    }
-
-    // MARK: - iOS 26 SpeechAnalyzer / SpeechTranscriber
-
-    private func tryStartSpeechAnalyzer() async -> Bool {
-        guard SpeechTranscriber.isAvailable else { return false }
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current) else {
-            return false
-        }
-
+    private func startAnalyzer(format: AVAudioFormat, session: Int) async -> Bool {
+        guard SpeechTranscriber.isAvailable,
+              let locale = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else { return false }
         let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
         let status = await AssetInventory.status(forModules: [transcriber])
+        guard valid(session) else { return false }
         guard status == .installed else {
-            // Don't block a live tap on a model download: fall back now, and fetch the
-            // native model in the background so the next tap uses SpeechAnalyzer.
-            if status != .unsupported,
-               let request = try? await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-                Task.detached(priority: .utility) { try? await request.downloadAndInstall() }
+            if status != .unsupported, let install = try? await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+                Task.detached(priority: .utility) { try? await install.downloadAndInstall() }
             }
             return false
         }
-
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .measurement, options: .duckOthers)
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
-
-            let engine = AVAudioEngine()
-            let inputNode = engine.inputNode
-            let naturalFormat = inputNode.outputFormat(forBus: 0)
-            guard naturalFormat.sampleRate > 0, naturalFormat.channelCount > 0 else {
-                return false
-            }
-
-            let targetFormat = await SpeechAnalyzer.bestAvailableAudioFormat(
-                compatibleWith: [transcriber],
-                considering: naturalFormat
-            ) ?? naturalFormat
-
-            let analyzer = SpeechAnalyzer(modules: [transcriber])
-            try await analyzer.prepareToAnalyze(in: targetFormat)
-
+            let target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber], considering: format) ?? format
+            try await analyzer.prepareToAnalyze(in: target)
+            guard valid(session) else { await analyzer.cancelAndFinishNow(); return false }
             let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
-            let converterBox = AudioFormatConverterBox(from: naturalFormat, to: targetFormat)
-
-            inputNode.installTap(onBus: 0, bufferSize: 1024, format: nil,
-                                 block: AudioThread.analyzerTap(converterBox, continuation))
-
-            engine.prepare()
-            try engine.start()
-
-            self.audioEngine = engine
-            self.speechAnalyzer = analyzer
-            self.inputContinuation = continuation
-            self.isListening = true
-
+            speechAnalyzer = analyzer
+            inputContinuation = continuation
+            analyzerConverter = AudioFormatConverterBox(from: format, to: target)
+            recognizerUsed = "SpeechTranscriber (on-device)"
             try await analyzer.start(inputSequence: stream)
-
-            for try await result in transcriber.results {
-                guard !Task.isCancelled, self.isListening || self.isFinishing else { break }
-                let piece = String(result.text.characters)
-                self.receiveAnalyzerTranscript(piece, isFinal: result.isFinal)
+            resultsTask = Task { [weak self] in
+                do {
+                    for try await result in transcriber.results {
+                        guard let self, self.generation == session, self.speechAnalyzer === analyzer else { return }
+                        self.receiveAnalyzerTranscript(String(result.text.characters), isFinal: result.isFinal)
+                    }
+                    guard let self, self.generation == session, self.isListening, !self.rotating else { return }
+                    await self.fallbackToLegacy(session: session)
+                } catch {
+                    guard let self, self.generation == session, !Task.isCancelled else { return }
+                    await self.fallbackToLegacy(session: session)
+                }
             }
             return true
         } catch {
-            prepareAnalyzerFallback()
+            inputContinuation?.finish(); inputContinuation = nil
+            speechAnalyzer = nil
+            await analyzer.cancelAndFinishNow()
             return false
         }
     }
@@ -239,121 +218,140 @@ final class DictationController {
         applyStreamedTranscript(merge.analyzerTranscript(piece, isFinal: isFinal))
     }
 
+    /// Keep capture and its editable hypothesis while the recognizer changes.
     func prepareAnalyzerFallback() {
-        inputContinuation?.finish()
-        inputContinuation = nil
-        audioEngine?.inputNode.removeTap(onBus: 0)
-        audioEngine?.stop()
-        audioEngine = nil
+        switching = true
+        inputContinuation?.finish(); inputContinuation = nil
+        if let analyzer = speechAnalyzer { Task { await analyzer.cancelAndFinishNow() } }
         speechAnalyzer = nil
-        isListening = false
     }
 
-    // MARK: - Fallback: SFSpeechRecognizer (strictly on-device)
-
-    private func startLegacyOnDeviceRecognizer() async {
-        let authStatus = await Self.requestSpeechAuthorization()
-        guard !Task.isCancelled else { return }
-        guard authStatus == .authorized else {
-            hintMessage = "Speech recognition is off. Enable it in Settings to dictate."
-            stop()
-            return
-        }
-
-        guard let recognizer = SFSpeechRecognizer(locale: .current),
-              recognizer.isAvailable,
-              recognizer.supportsOnDeviceRecognition else {
-            hintMessage = "On-device dictation isn't available right now."
-            stop()
-            return
-        }
-
+    private func fallbackToLegacy(session: Int) async {
+        guard generation == session, isListening || isFinishing, !switching else { return }
+        prepareAnalyzerFallback()
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .measurement, options: .duckOthers)
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
-
-            let request = SFSpeechAudioBufferRecognitionRequest()
-            request.requiresOnDeviceRecognition = true
-            request.shouldReportPartialResults = true
-            request.addsPunctuation = true
-
-            let engine = AVAudioEngine()
-            let inputNode = engine.inputNode
-            let format = inputNode.outputFormat(forBus: 0)
-            guard format.sampleRate > 0, format.channelCount > 0 else {
-                hintMessage = "Microphone isn't available right now."
-                stop()
-                return
-            }
-
-            requestRouter.set(request)
-            inputNode.installTap(onBus: 0, bufferSize: 1024, format: nil,
-                                 block: requestRouter.tap())
-
-            engine.prepare()
-            try engine.start()
-
-            self.audioEngine = engine
-            self.recognitionRequest = request
-            self.isListening = true
-
-            self.legacyRecognizer = recognizer
-            installLegacyCallback(recognizer, request: request)
-
+            try await startLegacy(session: session)
+            guard generation == session else { return }
+            // Replay only this cycle. Legacy's cumulative hypothesis replaces the same
+            // span as the analyzer, including earlier finalized pieces and manual edits.
+            for packet in packets { recognitionRequest?.append(packet.buffer) }
+            switching = false
+            if isFinishing { recognitionRequest?.endAudio() }
         } catch {
-            hintMessage = "Couldn't start dictation. Try again."
-            stop()
+            guard generation == session else { return }
+            fail("On-device dictation stopped. Your words are kept. Tap the mic to try again.")
         }
     }
 
-    private func installLegacyCallback(_ recognizer: SFSpeechRecognizer, request: SFSpeechAudioBufferRecognitionRequest) {
-        legacyCycle += 1
-        let cycle = legacyCycle
+    private func startLegacy(session: Int) async throws {
+        let auth = await AudioThread.requestSpeechAuthorization()
+        guard generation == session, isListening || isFinishing, !Task.isCancelled else { throw CancellationError() }
+        guard auth == .authorized else {
+            fail("Speech recognition is off. Enable it in Settings to dictate.")
+            throw CancellationError()
+        }
+        let recognizer = SFSpeechRecognizer(locale: locale)
+        var requireOnDevice = true
+        #if DEBUG
+        requireOnDevice = !allowServerRecognitionForTesting
+        #endif
+        guard let recognizer, recognizer.isAvailable, !requireOnDevice || recognizer.supportsOnDeviceRecognition else {
+            throw CocoaError(.featureUnsupported)
+        }
+        legacyRecognizer = recognizer
+        recognizerUsed = requireOnDevice ? "SFSpeechRecognizer (on-device)" : "SFSpeechRecognizer (SERVER TEST SUBSTITUTION)"
+        startLegacyRequest(recognizer, requireOnDevice: requireOnDevice)
+    }
+
+    private func startLegacyRequest(_ recognizer: SFSpeechRecognizer, requireOnDevice: Bool) {
+        cycle += 1
+        let cycle = cycle
         let session = generation
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.requiresOnDeviceRecognition = requireOnDevice
+        request.shouldReportPartialResults = true
+        request.addsPunctuation = true
+        recognitionRequest = request
         recognitionTask = recognizer.recognitionTask(with: request, resultHandler: AudioThread.recognitionHandler { [weak self] text, final, error in
             Task { @MainActor [weak self] in
-                guard let self, self.generation == session, self.legacyCycle == cycle else { return }
+                guard let self, self.generation == session, self.cycle == cycle else { return }
                 self.receiveLegacyTranscript(text, isFinal: final, hadError: error)
             }
         })
     }
 
-    private func continueLegacyUtterance() {
-        merge.commit()
-        guard let recognizer = legacyRecognizer else { return } // deterministic callback ingress
-        let request = SFSpeechAudioBufferRecognitionRequest()
-        request.requiresOnDeviceRecognition = true
-        request.shouldReportPartialResults = true
-        request.addsPunctuation = true
-        recognitionRequest = request
-        requestRouter.set(request)
-        installLegacyCallback(recognizer, request: request)
+    private func ingest(_ packet: DictationAudioPacket) {
+        if rotating { pending.append(packet); return }
+        if cycleSeconds >= 45 {
+            rotating = true
+            pending.append(packet)
+            recognitionRequest?.endAudio()
+            if let analyzer = speechAnalyzer {
+                let session = generation
+                inputContinuation?.finish(); inputContinuation = nil
+                switchingTask = Task { [weak self] in
+                    do { try await analyzer.finalizeAndFinishThroughEndOfInput() }
+                    catch { }
+                    guard let self, self.generation == session else { return }
+                    await self.resultsTask?.value
+                    guard self.generation == session else { return }
+                    self.speechAnalyzer = nil
+                    self.merge.commit()
+                    self.packets.removeAll(); self.cycleSeconds = 0
+                    self.rotating = false
+                    let queued = self.pending; self.pending.removeAll()
+                    do {
+                        try await self.startLegacy(session: session)
+                        for packet in queued { self.ingest(packet) }
+                        if self.isFinishing { self.recognitionRequest?.endAudio() }
+                    } catch { self.fail("Dictation stopped. Your words are kept. Tap the mic to continue.") }
+                }
+            }
+            let session = generation
+            rotationDeadline = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled, let self, self.generation == session, self.rotating else { return }
+                self.fail("Dictation stopped. Your words are kept. Tap the mic to continue.")
+            }
+            return
+        }
+        packets.append(packet)
+        cycleSeconds += packet.duration
+        guard !switching else { return }
+        if let continuation = inputContinuation, let converted = analyzerConverter?.convert(packet.buffer) {
+            continuation.yield(AnalyzerInput(buffer: converted))
+            if cycleSeconds >= 8, !hasReceivedTranscript {
+                let session = generation
+                switchingTask = Task { [weak self] in await self?.fallbackToLegacy(session: session) }
+            }
+        } else { recognitionRequest?.append(packet.buffer) }
     }
 
-    /// The same ingress used by the real framework callback and deterministic merge/lifecycle tests.
+    /// Shared by real framework delivery and deterministic session/merge regression tests.
     func receiveLegacyTranscript(_ transcript: String?, isFinal: Bool, hadError: Bool) {
         guard isListening || isFinishing else { return }
-        if let transcript {
-            hasReceivedTranscript = true
-            applyStreamedTranscript(transcript)
-        }
-        if hadError {
-            hintMessage = "Dictation stopped. Your words are kept. Tap the mic to try again."
-            cancel()
-        } else if isFinal {
-            if isFinishing { cancel() }
-            else { continueLegacyUtterance() }
-        }
+        if let transcript { hasReceivedTranscript = true; applyStreamedTranscript(transcript) }
+        if hadError { fail("Dictation stopped. Your words are kept. Tap the mic to try again."); return }
+        guard isFinal else { return }
+        if isFinishing, pending.isEmpty { cancel(); return }
+        merge.commit()
+        packets.removeAll(); cycleSeconds = 0
+        rotating = false
+        rotationDeadline?.cancel(); rotationDeadline = nil
+        guard let recognizer = legacyRecognizer else { return } // Callback-only state tests.
+        var requireOnDevice = true
+        #if DEBUG
+        requireOnDevice = !allowServerRecognitionForTesting
+        #endif
+        startLegacyRequest(recognizer, requireOnDevice: requireOnDevice)
+        let queued = pending; pending.removeAll()
+        for packet in queued { ingest(packet) }
+        if isFinishing { recognitionRequest?.endAudio() }
     }
 
     private func applyStreamedTranscript(_ raw: String) {
         let edit = merge.receive(raw)
         applyEdit?(edit.range, edit.replacement)
-    }
-
-    private static func requestSpeechAuthorization() async -> SFSpeechRecognizerAuthorizationStatus {
-        await AudioThread.requestSpeechAuthorization()
     }
 }
 
