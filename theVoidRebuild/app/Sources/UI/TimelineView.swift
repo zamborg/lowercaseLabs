@@ -74,6 +74,7 @@ struct TimelineView: View {
     @State private var inviteLoading = false
     @State private var inviteError: String?
     @State private var inviteShareItem: InviteShareItem?
+    @State private var isUserDraggingScroll = false
     @State private var overscrollArmed = false
     @State private var pullHaptic = UIImpactFeedbackGenerator(style: .light)
 
@@ -108,6 +109,7 @@ struct TimelineView: View {
                             .padding(.bottom, 86)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
                 }
 
                 // Bottom overlay: Undo toast + FAB
@@ -250,7 +252,7 @@ struct TimelineView: View {
         .padding(.leading, leadingInset)
         .padding(.trailing, trailingInset)
         .padding(.top, 6)
-        .padding(.bottom, 4)
+        .padding(.bottom, 8)
     }
 
     // MARK: - You Scroll View
@@ -295,10 +297,20 @@ struct TimelineView: View {
         .scrollIndicators(.hidden)
         .defaultScrollAnchor(.bottom)
         .scrollPosition($youScrollPosition)
+        .onScrollPhaseChange { _, newPhase in
+            isUserDraggingScroll = (newPhase == .interacting)
+            if newPhase != .interacting {
+                overscrollArmed = false
+            }
+        }
         .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
             let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
             let progress = max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / maxOffset))
-            let bottomOverscroll = (geo.contentOffset.y + geo.containerSize.height) - geo.contentSize.height
+            let restingBottomOffset = max(
+                -geo.contentInsets.top,
+                geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
+            )
+            let bottomOverscroll = geo.contentOffset.y - restingBottomOffset
             return ScrollOffsetSnapshot(progress: progress, bottomOverscroll: bottomOverscroll)
         } action: { _, snap in
             if !youScrubber.isDragging {
@@ -352,10 +364,20 @@ struct TimelineView: View {
         .refreshable {
             await engine.refreshFriends()
         }
+        .onScrollPhaseChange { _, newPhase in
+            isUserDraggingScroll = (newPhase == .interacting)
+            if newPhase != .interacting {
+                overscrollArmed = false
+            }
+        }
         .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
             let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
             let progress = max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / maxOffset))
-            let bottomOverscroll = (geo.contentOffset.y + geo.containerSize.height) - geo.contentSize.height
+            let restingBottomOffset = max(
+                -geo.contentInsets.top,
+                geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
+            )
+            let bottomOverscroll = geo.contentOffset.y - restingBottomOffset
             return ScrollOffsetSnapshot(progress: progress, bottomOverscroll: bottomOverscroll)
         } action: { _, snap in
             if !friendsScrubber.isDragging {
@@ -503,13 +525,17 @@ struct TimelineView: View {
     // MARK: - Bottom Overscroll Pull-Up Gesture
 
     private func handleBottomOverscroll(_ overscroll: CGFloat) {
-        if overscroll > 76 {
+        guard isUserDraggingScroll else {
+            overscrollArmed = false
+            return
+        }
+        if overscroll > 88 {
             if !overscrollArmed {
                 overscrollArmed = true
                 pullHaptic.impactOccurred()
                 onNewCheckIn()
             }
-        } else if overscroll < 20 {
+        } else if overscroll < 24 {
             overscrollArmed = false
         }
     }

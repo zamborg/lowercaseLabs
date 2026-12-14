@@ -305,6 +305,9 @@ private struct VoidTextEditor: UIViewRepresentable {
             guard !didEmitReady, let tv = textView, tv.isFirstResponder else { return }
             didEmitReady = true
             parent.onInputReady()
+            if let ms = LaunchTiming.inputReadyMilliseconds() {
+                tv.accessibilityValue = String(format: "launchReadyMS=%.3f", ms)
+            }
         }
 
         private func textAttributes(for palette: VoidPalette) -> [NSAttributedString.Key: Any] {
@@ -322,6 +325,7 @@ private struct VoidTextEditor: UIViewRepresentable {
             let inkColor: UIColor = palette.isDark ? UIColor(hex: 0xecebf0) : UIColor(hex: 0x1d1c20)
             let faintColor: UIColor = inkColor.withAlphaComponent(palette.isDark ? 0.28 : 0.30)
             tv.tintColor = inkColor
+            tv.overrideUserInterfaceStyle = palette.isDark ? .dark : .light
             tv.keyboardAppearance = palette.isDark ? .dark : .light
             tv.typingAttributes = textAttributes(for: palette)
             tv.placeholderLabel.textColor = faintColor
@@ -397,6 +401,19 @@ private struct VoidTextEditor: UIViewRepresentable {
 
 private final class FocusTextView: UITextView {
     var onMovedToWindow: (() -> Void)?
+    private var launchReadyValue: String?
+
+    override var accessibilityValue: String? {
+        get {
+            if let launchReadyValue, text.isEmpty {
+                return launchReadyValue
+            }
+            return super.accessibilityValue
+        }
+        set {
+            launchReadyValue = newValue
+        }
+    }
 
     let placeholderLabel: UILabel = {
         let label = UILabel()
