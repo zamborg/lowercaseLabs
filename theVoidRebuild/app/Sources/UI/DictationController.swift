@@ -10,6 +10,8 @@ import Speech
 @Observable
 final class DictationController {
     private(set) var isListening = false
+    private(set) var isFinishing = false
+    var desiredSelection: NSRange { NSRange(location: anchorUTF16 + dictatedLengthUTF16, length: 0) }
     private(set) var hintMessage: String?
 
     private var audioEngine: AVAudioEngine?
@@ -39,6 +41,14 @@ final class DictationController {
             hintMessage = nil
             start(currentText: currentText, selection: selection, applyEdit: applyEdit)
         }
+    }
+
+    // API scaffold for synchronous text delivery and final-drain integration.
+    // The next red→green change supplies bounded finalization semantics.
+    func finish() async { stop() }
+    func cancel() { stop() }
+    func noteUserEdit(range: NSRange, replacement: String) {
+        noteUserEdit(range: range, replacementLength: (replacement as NSString).length)
     }
 
     func stop() {
@@ -94,6 +104,8 @@ final class DictationController {
         selection: NSRange,
         applyEdit: @escaping (_ range: NSRange, _ replacement: String) -> Void
     ) {
+        // Startup is already an active, stoppable session, before any suspension.
+        isListening = true
         let nsText = currentText as NSString
         let clampedLoc = max(0, min(selection.location, nsText.length))
         anchorUTF16 = clampedLoc
@@ -110,7 +122,7 @@ final class DictationController {
         self.applyEdit = applyEdit
 
         activeTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self, !Task.isCancelled else { return }
             let micGranted = await AVAudioApplication.requestRecordPermission()
             guard !Task.isCancelled else { return }
             guard micGranted else {
@@ -299,8 +311,8 @@ final class DictationController {
         }
 
         let range = NSRange(location: anchorUTF16, length: dictatedLengthUTF16)
-        applyEdit?(range, replacement)
         dictatedLengthUTF16 = (replacement as NSString).length
+        applyEdit?(range, replacement)
     }
 
     private static func joinSegments(_ prefix: String, _ suffix: String) -> String {
