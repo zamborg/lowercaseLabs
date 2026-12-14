@@ -243,7 +243,8 @@ import UIKit
     }
 
     func receiveAnalyzerTranscript(_ piece: String, isFinal: Bool) {
-        guard isListening || isFinishing else { return }
+        guard isListening || isFinishing,
+              !piece.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         firstResultDeadline?.cancel(); firstResultDeadline = nil
         hasReceivedTranscript = true
         applyStreamedTranscript(merge.analyzerTranscript(piece, isFinal: isFinal))
