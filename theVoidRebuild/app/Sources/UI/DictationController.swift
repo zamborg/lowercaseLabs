@@ -19,6 +19,10 @@ final class DictationController {
     private var finishDeadline: Task<Void, Never>?
     private var hasReceivedTranscript = false
     private var recognitionTask: SFSpeechRecognitionTask?
+    private var legacyRecognizer: SFSpeechRecognizer?
+    private let requestRouter = DictationRequestRouter()
+    private var generation = 0
+    private var legacyCycle = 0
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var speechAnalyzer: SpeechAnalyzer?
     private var inputContinuation: AsyncStream<AnalyzerInput>.Continuation?
@@ -109,8 +113,11 @@ final class DictationController {
             audioEngine = nil
         }
 
+        requestRouter.set(nil)
         recognitionRequest?.endAudio()
         recognitionRequest = nil
+        legacyRecognizer = nil
+        generation += 1
         recognitionTask?.cancel()
         recognitionTask = nil
 
@@ -272,9 +279,9 @@ final class DictationController {
                 return
             }
 
-            let requestBox = UncheckedSendableBox(value: request)
+            requestRouter.set(request)
             inputNode.installTap(onBus: 0, bufferSize: 1024, format: nil,
-                                 block: AudioThread.requestTap(requestBox))
+                                 block: requestRouter.tap())
 
             engine.prepare()
             try engine.start()
@@ -283,15 +290,37 @@ final class DictationController {
             self.recognitionRequest = request
             self.isListening = true
 
-            self.recognitionTask = recognizer.recognitionTask(with: request, resultHandler: AudioThread.recognitionHandler { [weak self] transcript, isFinal, hadError in
-                Task { @MainActor [weak self] in
-                    self?.receiveLegacyTranscript(transcript, isFinal: isFinal, hadError: hadError)
-                }
-            })
+            self.legacyRecognizer = recognizer
+            installLegacyCallback(recognizer, request: request)
+
         } catch {
             hintMessage = "Couldn't start dictation. Try again."
             stop()
         }
+    }
+
+    private func installLegacyCallback(_ recognizer: SFSpeechRecognizer, request: SFSpeechAudioBufferRecognitionRequest) {
+        legacyCycle += 1
+        let cycle = legacyCycle
+        let session = generation
+        recognitionTask = recognizer.recognitionTask(with: request, resultHandler: AudioThread.recognitionHandler { [weak self] text, final, error in
+            Task { @MainActor [weak self] in
+                guard let self, self.generation == session, self.legacyCycle == cycle else { return }
+                self.receiveLegacyTranscript(text, isFinal: final, hadError: error)
+            }
+        })
+    }
+
+    private func continueLegacyUtterance() {
+        merge.commit()
+        guard let recognizer = legacyRecognizer else { return } // deterministic callback ingress
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = true
+        request.addsPunctuation = true
+        recognitionRequest = request
+        requestRouter.set(request)
+        installLegacyCallback(recognizer, request: request)
     }
 
     /// The same ingress used by the real framework callback and deterministic merge/lifecycle tests.
@@ -304,7 +333,10 @@ final class DictationController {
         if hadError {
             hintMessage = "Dictation stopped. Your words are kept. Tap the mic to try again."
             cancel()
-        } else if isFinal { cancel() }
+        } else if isFinal {
+            if isFinishing { cancel() }
+            else { continueLegacyUtterance() }
+        }
     }
 
     private func applyStreamedTranscript(_ raw: String) {

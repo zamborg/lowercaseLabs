@@ -60,6 +60,16 @@ struct DictationTextMerge {
         return combined
     }
 
+    mutating func commit() {
+        anchorUTF16 += dictatedLengthUTF16
+        dictatedLengthUTF16 = 0
+        frozenRaw = ""
+        lastRaw = ""
+        committedUtterancePrefix = ""
+        if let context { needsLeadingSpace = Self.needsSpace(before: anchorUTF16, in: context) }
+        else { needsLeadingSpace = anchorUTF16 > 0 }
+    }
+
     mutating func receive(_ raw: String) -> Edit {
         lastRaw = raw
         let effective = Self.afterCheckpoint(raw, frozen: frozenRaw).trimmingCharacters(in: .whitespacesAndNewlines)
