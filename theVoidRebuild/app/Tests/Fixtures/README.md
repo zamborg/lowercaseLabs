@@ -4,7 +4,7 @@ PCM signed 16-bit, mono, 16 kHz WAV. No production code records audio to disk.
 - dictation-short.wav: "Today I feel grateful for my family."
 - dictation-pause.wav: that sentence, two seconds silence, then
   "Tomorrow I will take a quiet walk outside."
-- dictation-long.wav: repeated pause fixture, cropped to 66 seconds (crosses 60 s).
+- dictation-long.wav: repeated pause fixture, cropped to 66 seconds, then “This is the final sentence after one minute.” (68.34 s). The unique tail detects lost audio after cycle rotation.
 - dictation-silence.wav: two seconds silence.
 - dictation-empty.wav: valid WAV header, zero samples.
 

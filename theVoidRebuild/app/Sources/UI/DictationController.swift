@@ -14,6 +14,8 @@ import UIKit
 
     private let suppliedSource: (any DictationAudioSource)?
     private let locale: Locale
+    private let requestMicrophonePermission: @MainActor () async -> Bool
+    private let requestSpeechPermission: @MainActor () async -> SFSpeechRecognizerAuthorizationStatus
     private var source: (any DictationAudioSource)?
     private var lifecycleObserver: DictationLifecycleObserver?
     private var activeTask: Task<Void, Never>?
@@ -46,9 +48,13 @@ import UIKit
     var useLegacyRecognizerForTesting = false
     #endif
 
-    init(audioSource: (any DictationAudioSource)? = nil, locale: Locale = .current) {
+    init(audioSource: (any DictationAudioSource)? = nil, locale: Locale = .current,
+         requestMicrophonePermission: @escaping @MainActor () async -> Bool = { await AVAudioApplication.requestRecordPermission() },
+         requestSpeechPermission: @escaping @MainActor () async -> SFSpeechRecognizerAuthorizationStatus = { await AudioThread.requestSpeechAuthorization() }) {
         suppliedSource = audioSource
         self.locale = locale
+        self.requestMicrophonePermission = requestMicrophonePermission
+        self.requestSpeechPermission = requestSpeechPermission
     }
 
     func toggle(currentText: String, selection: NSRange, applyEdit: @escaping (NSRange, String) -> Void) {
@@ -73,7 +79,7 @@ import UIKit
             let source = self.suppliedSource ?? MicrophoneDictationSource()
             self.source = source
             if source.requiresMicrophonePermission {
-                let granted = await AVAudioApplication.requestRecordPermission()
+                let granted = await self.requestMicrophonePermission()
                 guard self.valid(session) else { return }
                 guard granted else { self.fail("Microphone access is off. Enable it in Settings to dictate."); return }
             }
@@ -123,6 +129,16 @@ import UIKit
         source?.stop()
         guard hasReceivedTranscript || recognitionRequest != nil || speechAnalyzer != nil else { cancel(); return }
         isFinishing = true
+        if !rotating && !switching { drainRecognizer() }
+        let session = generation
+        deadline = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self, self.generation == session else { return }
+            self.cancel() // Preserve the latest displayed hypothesis if no final ever arrives.
+        }
+    }
+
+    private func drainRecognizer() {
         recognitionRequest?.endAudio()
         inputContinuation?.finish()
         inputContinuation = nil
@@ -132,17 +148,11 @@ import UIKit
                 do { try await analyzer.finalizeAndFinishThroughEndOfInput() } catch { }
                 guard let self, self.generation == session else { return }
                 await self.resultsTask?.value
-                guard self.generation == session else { return }
+                guard self.generation == session, self.speechAnalyzer === analyzer else { return }
                 if !self.hasReceivedTranscript { await self.fallbackToLegacy(session: session) }
                 else { self.cancel() }
             }
         } else if recognitionRequest == nil { activeTask?.cancel() }
-        let session = generation
-        deadline = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled, let self, self.generation == session else { return }
-            self.cancel() // Preserve the latest displayed hypothesis if no final ever arrives.
-        }
     }
 
     func cancel() {
@@ -177,7 +187,7 @@ import UIKit
         tryAnalyzer = !useLegacyRecognizerForTesting && !allowServerRecognitionForTesting
         #endif
         if tryAnalyzer, await startAnalyzer(format: format, session: session) { return }
-        guard valid(session) else { throw CancellationError() }
+        guard generation == session, isListening || isFinishing, !Task.isCancelled else { throw CancellationError() }
         try await startLegacy(session: session)
     }
 
@@ -188,7 +198,7 @@ import UIKit
         let analyzer = prepared.analyzer
         let transcriber = prepared.transcriber
         let target = prepared.format
-        guard valid(session) else { await analyzer.cancelAndFinishNow(); return false }
+        guard generation == session, isListening || isFinishing, !Task.isCancelled else { await analyzer.cancelAndFinishNow(); return false }
         do {
             let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
             speechAnalyzer = analyzer
@@ -196,11 +206,7 @@ import UIKit
             analyzerConverter = AudioFormatConverterBox(from: format, to: target)
             recognizerUsed = "SpeechTranscriber (on-device)"
             try await analyzer.start(inputSequence: stream)
-            firstResultDeadline = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(1500))
-                guard !Task.isCancelled, let self, self.generation == session, self.speechAnalyzer === analyzer else { return }
-                await self.fallbackToLegacy(session: session)
-            }
+            scheduleFirstResultDeadline(for: analyzer)
             resultsTask = Task { [weak self] in
                 do {
                     for try await result in transcriber.results {
@@ -223,6 +229,19 @@ import UIKit
         }
     }
 
+    /// nil is the no-module lifecycle seam: it exercises the same timer/fallback
+    /// without pretending that a synthetic callback is real recognition.
+    func scheduleFirstResultDeadline(for analyzer: SpeechAnalyzer?, within limit: Duration = .milliseconds(1500)) {
+        let session = generation
+        firstResultDeadline = Task { [weak self] in
+            try? await Task.sleep(for: limit)
+            guard !Task.isCancelled, let self, self.generation == session, self.speechAnalyzer === analyzer else { return }
+            // Detach this completed timer before fallback cancels other deadlines.
+            self.firstResultDeadline = nil
+            await self.fallbackToLegacy(session: session)
+        }
+    }
+
     func receiveAnalyzerTranscript(_ piece: String, isFinal: Bool) {
         guard isListening || isFinishing else { return }
         firstResultDeadline?.cancel(); firstResultDeadline = nil
@@ -235,13 +254,17 @@ import UIKit
         switching = true
         firstResultDeadline?.cancel(); firstResultDeadline = nil
         inputContinuation?.finish(); inputContinuation = nil
-        if let analyzer = speechAnalyzer { Task { await analyzer.cancelAndFinishNow() } }
         speechAnalyzer = nil
     }
 
     private func fallbackToLegacy(session: Int) async {
         guard generation == session, isListening || isFinishing, !switching else { return }
+        let previous = speechAnalyzer
         prepareAnalyzerFallback()
+        if let previous {
+            await previous.cancelAndFinishNow()
+            DictationAnalyzerWarmup.warmUpIfAuthorized()
+        }
         do {
             try await startLegacy(session: session)
             guard generation == session else { return }
@@ -258,7 +281,7 @@ import UIKit
 
     private func startLegacy(session: Int) async throws {
         print("DICTATION_STAGE speechAuthorizationRequest")
-        let auth = await AudioThread.requestSpeechAuthorization()
+        let auth = await requestSpeechPermission()
         print("DICTATION_STAGE speechAuthorization=\(auth.rawValue)")
         guard generation == session, isListening || isFinishing, !Task.isCancelled else { throw CancellationError() }
         guard auth == .authorized else {
@@ -319,12 +342,16 @@ import UIKit
                     self.speechAnalyzer = nil
                     self.merge.commit()
                     self.packets.removeAll(); self.cycleSeconds = 0
-                    self.rotating = false
-                    let queued = self.pending; self.pending.removeAll()
+                    self.hasReceivedTranscript = false
                     do {
-                        try await self.startLegacy(session: session)
+                        let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!
+                        try await self.configureRecognizer(format: format, session: session)
+                        guard self.generation == session else { return }
+                        let queued = self.pending; self.pending.removeAll()
+                        self.rotating = false
+                        self.rotationDeadline?.cancel(); self.rotationDeadline = nil
                         for packet in queued { self.ingest(packet) }
-                        if self.isFinishing { self.recognitionRequest?.endAudio() }
+                        if self.isFinishing { self.drainRecognizer() }
                     } catch { self.fail("Dictation stopped. Your words are kept. Tap the mic to continue.") }
                 }
             }
@@ -464,7 +491,17 @@ private final class DictationLifecycleObserver: @unchecked Sendable {
     init(_ stopped: @escaping @Sendable () -> Void) {
         tokens = [UIApplication.didEnterBackgroundNotification, AVAudioSession.interruptionNotification,
                   AVAudioSession.routeChangeNotification].map { name in
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in stopped() }
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { notification in
+                if name == AVAudioSession.routeChangeNotification {
+                    guard let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                          let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+                          [.oldDeviceUnavailable, .newDeviceAvailable, .noSuitableRouteForCategory, .routeConfigurationChange].contains(reason) else { return }
+                }
+                if name == AVAudioSession.interruptionNotification,
+                   let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                   raw != AVAudioSession.InterruptionType.began.rawValue { return }
+                stopped()
+            }
         }
     }
     deinit { for token in tokens { NotificationCenter.default.removeObserver(token) } }
