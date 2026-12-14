@@ -3,6 +3,10 @@ Run from the project root on the agent's own named iPhone 17 Pro / iOS 26.5 simu
     VOID_SIM='Void Sol' perf/run.sh Debug
     VOID_SIM='Void Sol' perf/run.sh Release
 
+Optionally set VOID_CONTROL_APP to the already-built scratch control .app for a
+fresh, identical direct/control comparison. The runner now collects direct phase
+JSON before its XCUI run and watches every fresh phase artifact during XCUI.
+
 The runner builds the selected configuration, boots the dedicated simulator,
 runs launch first after reboot, then the scroll/classifier tests. It exports
 native metrics, screenshots and raw logs into app/build/perf-<configuration>-<time>.
@@ -13,8 +17,12 @@ relaxed. XCTest's launch/Engine-init-to-ready intervals are secondary metrics.
 
 Scroll tests seed 2,000 check-ins (800 multi-stop gradients), require the fixed
 Today dot to render and be hittable, then measure both timeline views. The native
-scroll/deceleration metrics and iOS 26 XCTHitchMetric run together; an absent hitch
-measurement is not a zero-hitch pass. summarize.py enforces that distinction.
+scroll/deceleration metrics and iOS 26 XCTHitchMetric run together. If native hitch
+values are absent, the explicitly labelled -measureScroll CADisplayLink fallback
+counts callback intervals over 1.5× target during active scroll phases (including
+warm-up and reset swipes). It is not GPU presentation evidence. Fresh per-mode
+artifacts are required; zero late callbacks is a separate hard proxy gate.
+Missing artifacts are never a passing result. summarize.py enforces this.
 Classifier inference is measured through the real Input → Tag → Back flow, with
 its native ClassifyCheckIn interval. The separate ml/evaluate.sh runs the 40-case
 quality + cold-load + p50/p95 pipeline eval in optimized Swift/Core ML.
