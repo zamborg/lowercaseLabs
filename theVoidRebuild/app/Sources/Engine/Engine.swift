@@ -38,6 +38,7 @@ final class Engine {
     private(set) var friendDots: [FriendDot] = []
 
     init() {
+        LaunchTiming.begin()
         let options = EngineLaunchOptions(arguments: ProcessInfo.processInfo.arguments)
         container = EngineStore.make(inMemory: options.inMemory)
         #if targetEnvironment(simulator)
