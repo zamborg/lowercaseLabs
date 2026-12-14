@@ -105,11 +105,14 @@ struct TagView: View {
 
                 padWithAxes(padSize: max(200, padSize))
 
-                chipsSection
-                    .padding(.top, 14)
-                    .padding(.horizontal, 16)
-
-                Spacer(minLength: 8)
+                ScrollView(.vertical, showsIndicators: false) {
+                    chipsSection
+                        .padding(.top, 14)
+                        .padding(.bottom, 8)
+                        .padding(.horizontal, 16)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
                 footer
             }
