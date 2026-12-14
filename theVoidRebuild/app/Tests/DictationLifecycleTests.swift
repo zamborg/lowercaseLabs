@@ -1,4 +1,6 @@
 import XCTest
+import AVFAudio
+import UIKit
 @testable import TheVoid
 
 final class DictationLifecycleTests: XCTestCase {
@@ -11,4 +13,99 @@ final class DictationLifecycleTests: XCTestCase {
         controller.toggle(currentText: "", selection: NSRange(location: 0, length: 0)) { _, _ in }
         XCTAssertFalse(controller.isListening, "A second tap must stop the pending start")
     }
+    @MainActor func testRecognitionErrorStopsWithRecoverableHint() {
+        let controller = DictationController()
+        controller.toggle(currentText: "kept", selection: NSRange(location: 4, length: 0)) { _, _ in }
+        controller.receiveLegacyTranscript(nil, isFinal: false, hadError: true)
+        XCTAssertFalse(controller.isListening)
+        XCTAssertFalse(controller.hintMessage?.isEmpty ?? true, "A failed recognizer must explain why the microphone stopped")
+        controller.toggle(currentText: "kept", selection: NSRange(location: 4, length: 0)) { _, _ in }
+        XCTAssertTrue(controller.isListening, "An error must permit a fresh tap")
+        controller.cancel()
+    }
+
+    @MainActor func testStopDrainsFinalWordsBeforeFinishing() async {
+        let controller = DictationController()
+        var text = ""
+        controller.toggle(currentText: text, selection: NSRange(location: 0, length: 0)) { range, replacement in
+            text = (text as NSString).replacingCharacters(in: range, with: replacement)
+        }
+        controller.receiveLegacyTranscript("Hello", isFinal: false, hadError: false)
+        controller.stop()
+        XCTAssertFalse(controller.isListening)
+        XCTAssertTrue(controller.isFinishing, "Stop must drain rather than discard the decoder")
+        controller.receiveLegacyTranscript("Hello world", isFinal: true, hadError: false)
+        await controller.finish()
+        XCTAssertEqual(text, "Hello world", "Final words arriving after stop must survive")
+        XCTAssertFalse(controller.isFinishing)
+        controller.cancel()
+    }
+
+    @MainActor func testFinalUtteranceDoesNotTurnOffMicrophone() {
+        let controller = DictationController()
+        var text = ""
+        controller.toggle(currentText: text, selection: NSRange(location: 0, length: 0)) { range, replacement in
+            text = (text as NSString).replacingCharacters(in: range, with: replacement)
+        }
+        controller.receiveLegacyTranscript("First sentence.", isFinal: true, hadError: false)
+        XCTAssertTrue(controller.isListening, "A pause or recognizer cap must not turn off the user's microphone")
+        controller.receiveLegacyTranscript("Second sentence.", isFinal: true, hadError: false)
+        XCTAssertEqual(text, "First sentence. Second sentence.")
+        controller.cancel()
+    }
+
+    @MainActor func testRuntimeFallbackKeepsOneActiveSessionAndReplacesReplayedHypothesis() {
+        let controller = DictationController()
+        var text = ""
+        controller.toggle(currentText: text, selection: NSRange(location: 0, length: 0)) { range, replacement in
+            text = (text as NSString).replacingCharacters(in: range, with: replacement)
+        }
+        controller.receiveAnalyzerTranscript("First sentence.", isFinal: true)
+        controller.receiveAnalyzerTranscript("Second", isFinal: false)
+        controller.prepareAnalyzerFallback()
+        XCTAssertTrue(controller.isListening, "Runtime fallback stays one stoppable session while changing recognizers")
+        controller.receiveLegacyTranscript("First sentence. Second sentence.", isFinal: false, hadError: false)
+        XCTAssertEqual(text, "First sentence. Second sentence.", "Replayed audio must replace the same hypothesis, not duplicate or discard prior final text")
+        controller.cancel()
+    }
+
+    @MainActor func testBackgroundStopsCaptureAndKeepsWords() async {
+        await assertLifecycleStop(UIApplication.didEnterBackgroundNotification)
+    }
+    @MainActor func testAudioInterruptionStopsCaptureAndKeepsWords() async {
+        await assertLifecycleStop(AVAudioSession.interruptionNotification)
+    }
+    @MainActor func testRouteChangeStopsCaptureAndKeepsWords() async {
+        await assertLifecycleStop(AVAudioSession.routeChangeNotification)
+    }
+    @MainActor private func assertLifecycleStop(_ notification: Notification.Name) async {
+        let audio = HoldingDictationSource()
+        let controller = DictationController(audioSource: audio)
+        var text = ""
+        controller.toggle(currentText: text, selection: NSRange(location: 0, length: 0)) { range, replacement in
+            text = (text as NSString).replacingCharacters(in: range, with: replacement)
+        }
+        controller.receiveLegacyTranscript("Keep these words", isFinal: false, hadError: false)
+        await Task.yield()
+        NotificationCenter.default.post(name: notification, object: nil)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(controller.isListening, "Lifecycle changes must release audio capture")
+        XCTAssertFalse(controller.isFinishing)
+        XCTAssertEqual(text, "Keep these words")
+        XCTAssertTrue(audio.stopped, "The real source boundary must be stopped")
+        controller.cancel()
+    }
+}
+
+
+@MainActor private final class HoldingDictationSource: DictationAudioSource {
+    let requiresMicrophonePermission = false
+    var stopped = false
+    private var continuation: AsyncThrowingStream<DictationAudioPacket, Error>.Continuation?
+    func start() throws -> AsyncThrowingStream<DictationAudioPacket, Error> {
+        let (stream, continuation) = AsyncThrowingStream<DictationAudioPacket, Error>.makeStream()
+        self.continuation = continuation
+        return stream
+    }
+    func stop() { stopped = true; continuation?.finish(); continuation = nil }
 }
