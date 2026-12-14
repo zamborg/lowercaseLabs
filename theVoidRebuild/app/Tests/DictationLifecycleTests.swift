@@ -21,5 +21,22 @@ final class DictationLifecycleTests: XCTestCase {
         XCTAssertTrue(controller.isListening, "An error must permit a fresh tap")
         controller.cancel()
     }
+
+    @MainActor func testStopDrainsFinalWordsBeforeFinishing() async {
+        let controller = DictationController()
+        var text = ""
+        controller.toggle(currentText: text, selection: NSRange(location: 0, length: 0)) { range, replacement in
+            text = (text as NSString).replacingCharacters(in: range, with: replacement)
+        }
+        controller.receiveLegacyTranscript("Hello", isFinal: false, hadError: false)
+        controller.stop()
+        XCTAssertFalse(controller.isListening)
+        XCTAssertTrue(controller.isFinishing, "Stop must drain rather than discard the decoder")
+        controller.receiveLegacyTranscript("Hello world", isFinal: true, hadError: false)
+        await controller.finish()
+        XCTAssertEqual(text, "Hello world", "Final words arriving after stop must survive")
+        XCTAssertFalse(controller.isFinishing)
+        controller.cancel()
+    }
 }
 
