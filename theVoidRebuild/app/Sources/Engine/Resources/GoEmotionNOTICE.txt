@@ -1,0 +1,6 @@
+GoEmotion classifier: minuva/MiniLMv2-goemotions-v2
+https://huggingface.co/minuva/MiniLMv2-goemotions-v2/tree/3e59ad6fd4ae23daec0df463e2734d8ddf0039a8
+Fine-tuned by minuva on GoEmotions; MiniLMv2 backbone from Microsoft / Nils Reimers.
+Model card license: Apache-2.0. See GoEmotionLICENSE.txt.
+Converted for The Void to Core ML: int4 block-quantized token embeddings, int8 channel-quantized matrix weights.
+Float32 CPU computation; 96 byte-level BPE tokens. No user data was used to train or convert this model.

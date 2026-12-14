@@ -1,44 +1,38 @@
 #!/bin/bash
-# One command: run every flow we can without Zubin and write build/verify-report.md.
-#   ./verify.sh          Mac harness (real speech + tagger + journal + dots on a fake cloud) and simulator UI flows
-# Exits non-zero if anything failed. The report always ends with what this run did not cover.
+# Build, run unit + UI tests on the iOS 26 simulator, write build/verify-report.md.
+# Perf budgets (launch, scroll hitches, classifier) are a separate gate: ../perf/run.sh. Both must be green to ship.
+# Stops on a failed build (never reports a stale binary). Lead extends this at integration.
 set -uo pipefail
 cd "$(dirname "$0")"
-mkdir -p build; REPORT="$PWD/build/verify-report.md"; SHOTS="$PWD/build/shots"; rm -rf "$SHOTS"
-SIM=$(xcrun simctl list devices booted | awk -F'[()]' '/iPhone/ {print $2; exit}')
-[ -n "$SIM" ] || { xcrun simctl boot "iPhone 17 Pro" 2>/dev/null; SIM=$(xcrun simctl list devices booted | awk -F'[()]' '/iPhone/ {print $2; exit}'); }
-FAIL=0
-
-echo "== Mac harness"; ./validate.sh > build/harness.log 2>&1; HARNESS=$?; tail -25 build/harness.log
-[ $HARNESS -eq 0 ] || FAIL=1
-
-echo "== Simulator UI flows"
-xcrun simctl uninstall "$SIM" com.lowercaselabs.void >/dev/null 2>&1   # fresh install: D5 default must hold
-export VOID_ICLOUD=false VOID_ENTITLEMENTS= TEST_RUNNER_VOID_SHOTS="$SHOTS"
-xcodegen generate >/dev/null
-xcodebuild test -project TheVoid.xcodeproj -scheme TheVoid -destination "platform=iOS Simulator,id=$SIM" \
-  -derivedDataPath build/sim -skipMacroValidation -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO > build/uitest.log 2>&1; UI=$?
-grep -E "Test Case.*(passed|failed)|error:|TEST (SUCCEEDED|FAILED)" build/uitest.log | sed 's/^.*Test Case/Test Case/'
-[ $UI -eq 0 ] || FAIL=1
-
-{
-  echo "# Verify report"; echo; echo "Run: $(date '+%Y-%m-%d %H:%M')  ·  $([ $FAIL -eq 0 ] && echo PASS || echo FAIL)"; echo
-  echo "## Mac harness (real SpeechAnalyzer, real Tagger, real Journal; Release; fixtures instead of the mic)"; echo '```'; tail -25 build/harness.log; echo '```'
-  echo "## Simulator UI flows (real UI and SwiftData; seeded entries, no speech/MLX)"; echo '```'
-  grep -E "Test Case.*(passed|failed)|TEST (SUCCEEDED|FAILED)" build/uitest.log | sed 's/^.*Test Case/Test Case/'; echo '```'
-  echo "Screenshots: build/shots/"; echo
+DEST="platform=iOS Simulator,name=${VOID_SIM:-Void Lead},OS=26.5"   # each agent sets its own VOID_SIM
+mkdir -p build; export TEST_RUNNER_VOID_SHOTS="$PWD/build/shots"; rm -rf build/shots
+xcodegen generate >/dev/null || exit 1
+xcodebuild build-for-testing -project TheVoid.xcodeproj -scheme TheVoid -destination "$DEST" -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO > build/build.log 2>&1 \
+  || { grep -E "error:" build/build.log | sort -u | head -20; echo "BUILD FAILED"; exit 1; }
+SIMID=$(xcrun simctl list devices available | awk -F'[()]' -v n="${VOID_SIM:-Void Lead}" '$0 ~ "^ +"n" \\(" {print $2; exit}')
+[ -n "$SIMID" ] || { echo "No simulator named ${VOID_SIM:-Void Lead}"; exit 1; }
+run_tests() {
+  xcrun simctl boot "$SIMID" 2>/dev/null; xcrun simctl bootstatus "$SIMID" -b >/dev/null 2>&1
+  xcrun simctl terminate "$SIMID" com.lowercaselabs.void 2>/dev/null
+  xcodebuild test-without-building -project TheVoid.xcodeproj -scheme TheVoid -destination "id=$SIMID" -derivedDataPath build/sim \
+    -parallel-testing-enabled NO -disable-concurrent-destination-testing -skip-testing:TheVoidUITests/PerfTests "$@" > build/test.log 2>&1
+}
+run_tests; T=$?
+if [ $T -ne 0 ] && grep -q "failed preflight checks" build/test.log; then   # simulator wedged: reboot once and retry
+  echo "Simulator busy; rebooting ${VOID_SIM:-Void Lead} and retrying"; xcrun simctl shutdown "$SIMID" 2>/dev/null; run_tests; T=$?
+fi
+{ echo "# Verify report  $(date '+%F %T')  $([ $T -eq 0 ] && echo PASS || echo FAIL)"; echo '```'
+  grep -E "Test Case.*(passed|failed)|measured|TEST (SUCCEEDED|FAILED)|^[^ ]+:[0-9]+: error:" build/test.log | sed 's/^.*Test Case/Test Case/'; echo '```'
+  echo "Simulator: ${VOID_SIM:-Void Lead} (iPhone 17 Pro, iOS 26.5), Debug. Screenshots: build/shots/"; echo
   cat <<'NOT'
 ## What this run did not cover
-- Recording from the real mic, the circle's feel, the lock gesture and touch latency: only the phone can show these. Last phone measurement is in the commit history, not this run.
-- Capture UI flows in the simulator (no SpeechAnalyzer or MLX there); the pipeline is covered by the Mac harness, the screen by the phone.
-- CloudKit: dots run against an in-memory stand-in. Real sharing between two accounts is unverified (needs SETUP steps 1 and 2).
-- Tag accuracy on real messages (4 synthetic samples only, floor 2/4).
-- Playback audio output and the audio session change (needs a device).
-- The real cameras: dual-camera session, arrive-to-live, front/back timing gap, photo quality. The simulator and Mac use fixture images (-fixtureCamera) and a synthetic JPEG. `-cameratest` on the phone measures these.
-- Touch-and-hold on the camera joining voice to the photo message in the UI (no mic in the simulator); only the Journal side (attachVoice, transcript leads) is covered, in the Mac harness.
-- Scene labels and photo-only tags on real photos (the Mac run labels one synthetic image).
-- Voice capture still starting within a frame after a camera visit (the `-cameratest` check, phone only).
+- Perf budgets (launch-to-type 400 ms, 2,000-dot scroll hitches, classifier 300 ms): separate gate, ../perf/run.sh.
+- The simulator's launch floor (bare UIKit text field ~917 ms) exceeds 400 ms, so the launch budget is only provable on an iPhone 14 Pro.
+- Real mic and on-device streaming dictation; device haptics; A16 classifier latency, heat, background suspension.
+- CloudKit: no signed entitlement or account in the simulator. Two-account invite/accept, dot delivery and withdrawal, APNs pushes,
+  account switches, airplane-mode reconnection, the friends cap, and the production schema are unverified here.
+- The hand-derived CD_CheckIn schema has not been confirmed by a signed device run.
+- Non-English check-ins.
 NOT
-} > "$REPORT"
-echo; echo "Report: $REPORT"; [ $FAIL -eq 0 ] && echo "VERIFY PASS" || echo "VERIFY FAIL"
-exit $FAIL
+} > build/verify-report.md
+cat build/verify-report.md; exit $T

@@ -1,5 +1,7 @@
 # The Void — Vision
 
+> Superseded on 2026-12-13 by [SPEC.md](SPEC.md) (D20). Kept for history.
+
 Owner: Zubin. Last rewritten: 2026-11-08. This is the product source of truth. Engineering workflow lives in [AGENTS.md](AGENTS.md).
 
 ## What it is

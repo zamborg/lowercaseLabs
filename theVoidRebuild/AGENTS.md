@@ -1,5 +1,7 @@
 # Working on The Void
 
+> **Since 2026-12-13 the product is the check-in MVP in [SPEC.md](SPEC.md) (D20).** The priorities, the way of working and the lessons below still hold. The flow table F1–F13 and the milestones describe the earlier voice journal; the MVP's evidence is `app/verify.sh` (unit + UI flows + light/dark screenshots) and `app/UITests/Perf.swift`.
+
 For any agent picking up work here: Claude, Codex, anyone. [VISION.md](VISION.md) says what we're building. This file says **how to think** while building it: what we care about, what to do when those things conflict, what good looks like, and what went wrong last time. It does not tell you what to type. You own the how; this is so your judgment matches Zubin's when he isn't there.
 
 ## What we're optimizing for
@@ -98,6 +100,8 @@ These happened. Don't repeat them.
 - **GPU work in the background kills the app.** Locking the phone while tagging ran crashed MLX with an uncatchable fatal error. → *Anything that touches Metal must check the app is active; the Mac harness can't see this, so every new GPU path needs a lifecycle thought.*
 - **A failed build ran a stale binary.** `validate.sh` kept going after `xcodebuild` failed and reported results from the old build. → *A verification script must stop when its build fails.*
 - **The first upload was rejected for device family.** The target built for iPhone and iPad while declaring portrait only, and App Store Connect refuses that. `--archive-only` can't catch it. → *Check `UIDeviceFamily` in the archive, and expect a first upload to surface things the archive doesn't.*
+
+- **A completion raced its cleanup.** The classifier resumed its caller before clearing the busy flag; changing queue QoS exposed silent drops in sequential requests. → *Release worker ownership before resuming a continuation, and record why an optional result was nil.*
 
 When something new goes wrong, add it here in one line: what happened, and the rule it teaches.
 

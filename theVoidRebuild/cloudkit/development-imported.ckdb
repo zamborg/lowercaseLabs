@@ -1,0 +1,130 @@
+DEFINE SCHEMA
+
+    RECORD TYPE CD_CheckIn (
+        CD_createdAt     TIMESTAMP QUERYABLE SORTABLE,
+        CD_energy        DOUBLE QUERYABLE SORTABLE,
+        CD_entityName    STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_id            STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_isShared      INT64 QUERYABLE SORTABLE,
+        CD_mlSuggested   INT64 QUERYABLE SORTABLE,
+        CD_pleasantness  DOUBLE QUERYABLE SORTABLE,
+        CD_text          STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_text_ckAsset  ASSET,
+        CD_words         BYTES,
+        CD_words_ckAsset ASSET,
+        "___createTime"  TIMESTAMP,
+        "___createdBy"   REFERENCE,
+        "___etag"        STRING,
+        "___modTime"     TIMESTAMP,
+        "___modifiedBy"  REFERENCE,
+        "___recordID"    REFERENCE,
+        GRANT READ, WRITE TO "_creator",
+        GRANT CREATE TO "_icloud"
+    );
+
+    RECORD TYPE CD_Entry (
+        CD_audioFileName    STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_createdAt        TIMESTAMP QUERYABLE SORTABLE,
+        CD_duration         DOUBLE QUERYABLE SORTABLE,
+        CD_entityName       STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_id               STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_kindValue        STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_tagValues        BYTES QUERYABLE SORTABLE,
+        CD_tagsSourceValue  STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_title            STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_titleSourceValue STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_transcript       STRING QUERYABLE SEARCHABLE SORTABLE,
+        CD_visibilityValue  STRING QUERYABLE SEARCHABLE SORTABLE,
+        "___createTime"     TIMESTAMP,
+        "___createdBy"      REFERENCE,
+        "___etag"           STRING,
+        "___modTime"        TIMESTAMP,
+        "___modifiedBy"     REFERENCE,
+        "___recordID"       REFERENCE,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE Dot (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        createdAt       TIMESTAMP QUERYABLE SORTABLE,
+        tags            LIST<STRING> QUERYABLE SEARCHABLE,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE FriendProfile (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        displayName     STRING,
+        GRANT READ, WRITE TO "_creator",
+        GRANT CREATE TO "_icloud"
+    );
+
+    RECORD TYPE Invite (
+        "___createTime"   TIMESTAMP,
+        "___createdBy"    REFERENCE,
+        "___etag"         STRING,
+        "___modTime"      TIMESTAMP,
+        "___modifiedBy"   REFERENCE,
+        "___recordID"     REFERENCE,
+        finished          INT64,
+        inviterName       STRING,
+        inviterShareURL   STRING,
+        responderID       STRING,
+        responderName     STRING,
+        responderShareURL STRING,
+        GRANT READ, WRITE TO "_creator",
+        GRANT CREATE TO "_icloud"
+    );
+
+    RECORD TYPE InviteClaim (
+        "___createTime"   TIMESTAMP,
+        "___createdBy"    REFERENCE,
+        "___etag"         STRING,
+        "___modTime"      TIMESTAMP,
+        "___modifiedBy"   REFERENCE,
+        "___recordID"     REFERENCE,
+        responderID       STRING,
+        responderShareURL STRING,
+        GRANT READ, WRITE TO "_creator",
+        GRANT CREATE TO "_icloud"
+    );
+
+    RECORD TYPE SharedDot (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        colors          LIST<STRING>,
+        createdAt       TIMESTAMP,
+        id              STRING,
+        ownerId         STRING,
+        GRANT READ, WRITE TO "_creator",
+        GRANT CREATE TO "_icloud"
+    );
+
+    RECORD TYPE Users (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        roles           LIST<INT64>,
+        GRANT WRITE TO "_creator",
+        GRANT READ TO "_world"
+    );
