@@ -236,6 +236,8 @@ import UIKit
         firstResultDeadline = Task { [weak self] in
             try? await Task.sleep(for: limit)
             guard !Task.isCancelled, let self, self.generation == session, self.speechAnalyzer === analyzer else { return }
+            // Detach this completed timer before fallback cancels other deadlines.
+            self.firstResultDeadline = nil
             await self.fallbackToLegacy(session: session)
         }
     }
@@ -259,7 +261,10 @@ import UIKit
         guard generation == session, isListening || isFinishing, !switching else { return }
         let previous = speechAnalyzer
         prepareAnalyzerFallback()
-        if let previous { await previous.cancelAndFinishNow() }
+        if let previous {
+            await previous.cancelAndFinishNow()
+            DictationAnalyzerWarmup.warmUpIfAuthorized()
+        }
         do {
             try await startLegacy(session: session)
             guard generation == session else { return }
