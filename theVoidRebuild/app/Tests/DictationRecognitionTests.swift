@@ -20,7 +20,20 @@ final class DictationRecognitionTests: XCTestCase {
         #if targetEnvironment(simulator)
         if !server { try await proveSimulatorHasOnDeviceAssets() }
         #endif
-        let controller = DictationController(audioSource: FixtureDictationSource(url: url, pace: .realtime), locale: Locale(identifier: server ? "en-GB" : "en-US"))
+        var locale = Locale(identifier: "en-US")
+        if server {
+            let candidates = SFSpeechRecognizer.supportedLocales().filter { $0.language.languageCode?.identifier == "en" }.sorted { $0.identifier < $1.identifier }
+            var selected: Locale?
+            for candidate in candidates {
+                guard let recognizer = SFSpeechRecognizer(locale: candidate), recognizer.isAvailable else { continue }
+                recognizer.supportsOnDeviceRecognition = false
+                print("DICTATION_SERVER_LOCALE \(candidate.identifier) local=\(recognizer.supportsOnDeviceRecognition)")
+                if !recognizer.supportsOnDeviceRecognition { selected = candidate; break }
+            }
+            guard let selected else { throw XCTSkip("Simulator insists on broken local assets for every English locale; server route not verified") }
+            locale = selected
+        }
+        let controller = DictationController(audioSource: FixtureDictationSource(url: url, pace: .realtime), locale: locale)
         controller.allowServerRecognitionForTesting = server
         var text = ""
         var updates = 0
