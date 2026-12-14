@@ -180,6 +180,18 @@ struct TimelineView: View {
         }
         .onChange(of: mode) { _, newMode in
             ScrollPacing.setMode(newMode.rawValue)
+            let anchorYou = youScrubber.progress > 0.9 || youScrubber.maxOffsetY <= 24
+            let anchorFriends = friendsScrubber.progress > 0.9 || friendsScrubber.maxOffsetY <= 24
+            DispatchQueue.main.async {
+                if anchorYou { youScrollPosition.scrollTo(edge: .bottom) }
+                if anchorFriends { friendsScrollPosition.scrollTo(edge: .bottom) }
+            }
+        }
+        .onChange(of: inviteError) { _, newError in
+            guard newError != nil else { return }
+            DispatchQueue.main.async {
+                friendsScrollPosition.scrollTo(edge: .bottom)
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
