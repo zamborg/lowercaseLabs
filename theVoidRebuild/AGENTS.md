@@ -1,5 +1,7 @@
 # Working on The Void
 
+> **Since 2026-12-13 the product is the check-in MVP in [SPEC.md](SPEC.md) (D20).** The priorities, the way of working and the lessons below still hold. The flow table F1–F13 and the milestones describe the earlier voice journal; the MVP's evidence is `app/verify.sh` (unit + UI flows + light/dark screenshots) and `app/UITests/Perf.swift`.
+
 For any agent picking up work here: Claude, Codex, anyone. [VISION.md](VISION.md) says what we're building. This file says **how to think** while building it: what we care about, what to do when those things conflict, what good looks like, and what went wrong last time. It does not tell you what to type. You own the how; this is so your judgment matches Zubin's when he isn't there.
 
 ## What we're optimizing for
