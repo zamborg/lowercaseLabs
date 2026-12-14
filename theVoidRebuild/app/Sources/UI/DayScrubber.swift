@@ -9,6 +9,7 @@ final class ScrubberState {
     /// 0 = top (oldest), 1 = bottom (newest)
     var progress: CGFloat = 1
     var isDragging: Bool = false
+    var maxOffsetY: CGFloat = 0
 }
 
 /// Right-edge timeline scrubber with day bubble (PROTOTYPE.md Screen 3).
@@ -17,7 +18,7 @@ struct DayScrubber: View {
     let dayLabels: [String]
     let state: ScrubberState
     let palette: VoidPalette
-    let onScrubToDay: (Date) -> Void
+    let onScrub: (_ fraction: CGFloat, _ dayID: Date) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var activeIndex: Int?
@@ -79,8 +80,8 @@ struct DayScrubber: View {
                         if activeIndex != safeIdx {
                             activeIndex = safeIdx
                             selectionFeedback.selectionChanged()
-                            onScrubToDay(dayIDs[safeIdx])
                         }
+                        onScrub(frac, dayIDs[safeIdx])
                     }
                     .onEnded { _ in
                         state.isDragging = false

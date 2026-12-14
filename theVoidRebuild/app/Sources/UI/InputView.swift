@@ -8,6 +8,7 @@ struct InputView: View {
     @Binding var text: String
     let isEditing: Bool
     let focusNonce: Int
+    var onInputReady: () -> Void = {}
     let onDone: () -> Void
     let onOpenTimeline: () -> Void
 
@@ -36,6 +37,7 @@ struct InputView: View {
                 },
                 onInputReady: {
                     InputReadySignpost.emitOnce()
+                    onInputReady()
                 }
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -222,21 +224,24 @@ private struct VoidTextEditor: UIViewRepresentable {
         tv.onMovedToWindow = { [weak tv] in
             guard let tv else { return }
             if !tv.isFirstResponder {
+                LaunchTiming.mark("focus.request")
                 tv.becomeFirstResponder()
             }
         }
 
         context.coordinator.textView = tv
         context.coordinator.lastFocusNonce = focusNonce
-        context.coordinator.applyStyle(to: tv, palette: palette)
-        context.coordinator.setText(text, in: tv, palette: palette)
+        context.coordinator.applyStyleIfNeeded(to: tv, palette: palette)
+        if !text.isEmpty {
+            context.coordinator.setText(text, in: tv, palette: palette)
+        }
         context.coordinator.observeKeyboard()
         return tv
     }
 
     func updateUIView(_ tv: FocusTextView, context: Context) {
         context.coordinator.parent = self
-        context.coordinator.applyStyle(to: tv, palette: palette)
+        context.coordinator.applyStyleIfNeeded(to: tv, palette: palette)
 
         if let edit = externalEdit, edit.id != context.coordinator.lastExternalEditID {
             context.coordinator.lastExternalEditID = edit.id
@@ -267,6 +272,7 @@ private struct VoidTextEditor: UIViewRepresentable {
         var lastFocusNonce: Int = 0
         var lastExternalEditID: UUID?
         var isUpdatingBinding = false
+        private var lastAppliedIsDark: Bool?
         private var keyboardWillShowSeen = false
         private var didEmitReady = false
 
@@ -294,20 +300,22 @@ private struct VoidTextEditor: UIViewRepresentable {
         }
 
         @objc private func handleKeyboardWillShow() {
+            LaunchTiming.mark("keyboard.willShow")
             keyboardWillShowSeen = true
         }
 
         @objc private func handleKeyboardDidShow() {
+            LaunchTiming.mark("keyboard.didShow")
             checkInputReady()
         }
 
         func checkInputReady() {
             guard !didEmitReady, let tv = textView, tv.isFirstResponder else { return }
             didEmitReady = true
-            parent.onInputReady()
             if let ms = LaunchTiming.inputReadyMilliseconds() {
                 tv.accessibilityValue = String(format: "launchReadyMS=%.3f", ms)
             }
+            parent.onInputReady()
         }
 
         private func textAttributes(for palette: VoidPalette) -> [NSAttributedString.Key: Any] {
@@ -321,7 +329,9 @@ private struct VoidTextEditor: UIViewRepresentable {
             ]
         }
 
-        func applyStyle(to tv: FocusTextView, palette: VoidPalette) {
+        func applyStyleIfNeeded(to tv: FocusTextView, palette: VoidPalette) {
+            guard lastAppliedIsDark != palette.isDark else { return }
+            lastAppliedIsDark = palette.isDark
             let inkColor: UIColor = palette.isDark ? UIColor(hex: 0xecebf0) : UIColor(hex: 0x1d1c20)
             let faintColor: UIColor = inkColor.withAlphaComponent(palette.isDark ? 0.28 : 0.30)
             tv.tintColor = inkColor
