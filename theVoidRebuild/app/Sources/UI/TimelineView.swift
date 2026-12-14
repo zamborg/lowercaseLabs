@@ -25,6 +25,11 @@ struct TimelineDayBucket: Identifiable, Equatable {
     let items: [TimelineDotItem]
 }
 
+struct TimelineMonthBucket: Identifiable, Equatable {
+    let id: Date
+    let days: [TimelineDayBucket]
+}
+
 struct FriendTimelineRow: Identifiable, Equatable {
     let id: String
     let displayName: String
@@ -63,11 +68,12 @@ struct TimelineView: View {
     @State private var segment: TimelineSegment = .you
     @State private var mode: TimelineViewMode = .rows
     @State private var youDays: [TimelineDayBucket] = []
+    @State private var youMonths: [TimelineMonthBucket] = []
     @State private var checkInByID: [UUID: CheckIn] = [:]
     @State private var friendDays: [FriendDayBucket] = []
 
-    @State private var youScrollPosition = ScrollPosition(idType: Date.self)
-    @State private var friendsScrollPosition = ScrollPosition(idType: Date.self)
+    @State private var youScrollPosition = ScrollPosition(edge: .bottom)
+    @State private var friendsScrollPosition = ScrollPosition(edge: .bottom)
     @State private var youScrubber = ScrubberState()
     @State private var friendsScrubber = ScrubberState()
 
@@ -257,9 +263,10 @@ struct TimelineView: View {
 
     // MARK: - You Scroll View
 
+    @ViewBuilder
     private func youScrollView(contentWidth: CGFloat, trailingInset: CGFloat) -> some View {
-        ScrollView(.vertical) {
-            if youDays.isEmpty {
+        if youDays.isEmpty {
+            ScrollView(.vertical) {
                 VStack(spacing: 8) {
                     Text("Your dots gather here.")
                         .font(.system(size: 15))
@@ -268,57 +275,65 @@ struct TimelineView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 180)
                 .padding(.bottom, 120)
-            } else {
+            }
+            .scrollIndicators(.hidden)
+            .accessibilityIdentifier("timeline.scroll")
+        } else {
+            ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(youDays) { day in
-                        YouDaySection(
-                            day: day,
-                            mode: mode,
-                            contentWidth: contentWidth,
-                            palette: palette,
-                            newlySavedID: newlySavedID,
-                            onTapDot: { id in
-                                if let checkIn = checkInByID[id] {
-                                    onSelectCheckIn(checkIn)
-                                }
+                    ForEach(youMonths) { month in
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(month.days) { day in
+                                YouDaySection(
+                                    day: day,
+                                    mode: mode,
+                                    contentWidth: contentWidth,
+                                    palette: palette,
+                                    newlySavedID: newlySavedID,
+                                    onTapDot: { id in
+                                        if let checkIn = checkInByID[id] {
+                                            onSelectCheckIn(checkIn)
+                                        }
+                                    }
+                                )
+                                .equatable()
+                                .id(day.id)
                             }
-                        )
-                        .equatable()
-                        .id(day.id)
+                        }
                     }
                 }
-                .scrollTargetLayout()
                 .padding(.leading, 20)
                 .padding(.trailing, trailingInset)
                 .padding(.top, 8)
-                .padding(.bottom, 114)
             }
-        }
-        .scrollIndicators(.hidden)
-        .defaultScrollAnchor(.bottom)
-        .scrollPosition($youScrollPosition)
-        .onScrollPhaseChange { _, newPhase in
-            isUserDraggingScroll = (newPhase == .interacting)
-            if newPhase != .interacting {
-                overscrollArmed = false
+            .contentMargins(.bottom, 114, for: .scrollContent)
+            .scrollIndicators(.hidden)
+            .defaultScrollAnchor(.bottom)
+            .scrollPosition($youScrollPosition)
+            .onScrollPhaseChange { _, newPhase in
+                isUserDraggingScroll = (newPhase == .interacting)
+                if newPhase != .interacting {
+                    overscrollArmed = false
+                }
             }
-        }
-        .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
-            let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
-            let progress = max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / maxOffset))
-            let restingBottomOffset = max(
-                -geo.contentInsets.top,
-                geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
-            )
-            let bottomOverscroll = geo.contentOffset.y - restingBottomOffset
-            return ScrollOffsetSnapshot(progress: progress, bottomOverscroll: bottomOverscroll)
-        } action: { _, snap in
-            if !youScrubber.isDragging {
-                youScrubber.progress = snap.progress
+            .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
+                let scrollable = max(0, geo.contentSize.height - geo.containerSize.height + geo.contentInsets.top + geo.contentInsets.bottom)
+                let progress = scrollable > 0 ? max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / scrollable)) : 1
+                let restingBottomOffset = max(
+                    -geo.contentInsets.top,
+                    geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
+                )
+                let bottomOverscroll = geo.contentOffset.y - restingBottomOffset
+                return ScrollOffsetSnapshot(progress: progress, bottomOverscroll: bottomOverscroll, maxOffsetY: scrollable)
+            } action: { _, snap in
+                youScrubber.maxOffsetY = snap.maxOffsetY
+                if !youScrubber.isDragging {
+                    youScrubber.progress = snap.progress
+                }
+                handleBottomOverscroll(snap.bottomOverscroll)
             }
-            handleBottomOverscroll(snap.bottomOverscroll)
+            .accessibilityIdentifier("timeline.scroll")
         }
-        .accessibilityIdentifier("timeline.scroll")
     }
 
     // MARK: - Friends Scroll View
@@ -352,12 +367,11 @@ struct TimelineView: View {
                 inviteCard
                     .padding(.top, 16)
             }
-            .scrollTargetLayout()
             .padding(.leading, 20)
             .padding(.trailing, trailingInset)
             .padding(.top, 8)
-            .padding(.bottom, 114)
         }
+        .contentMargins(.bottom, 114, for: .scrollContent)
         .scrollIndicators(.hidden)
         .defaultScrollAnchor(.bottom)
         .scrollPosition($friendsScrollPosition)
@@ -371,15 +385,16 @@ struct TimelineView: View {
             }
         }
         .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
-            let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
-            let progress = max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / maxOffset))
+            let scrollable = max(0, geo.contentSize.height - geo.containerSize.height + geo.contentInsets.top + geo.contentInsets.bottom)
+            let progress = scrollable > 0 ? max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / scrollable)) : 1
             let restingBottomOffset = max(
                 -geo.contentInsets.top,
                 geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
             )
             let bottomOverscroll = geo.contentOffset.y - restingBottomOffset
-            return ScrollOffsetSnapshot(progress: progress, bottomOverscroll: bottomOverscroll)
+            return ScrollOffsetSnapshot(progress: progress, bottomOverscroll: bottomOverscroll, maxOffsetY: scrollable)
         } action: { _, snap in
+            friendsScrubber.maxOffsetY = snap.maxOffsetY
             if !friendsScrubber.isDragging {
                 friendsScrubber.progress = snap.progress
             }
@@ -458,8 +473,8 @@ struct TimelineView: View {
                     dayLabels: youDays.map(\.label),
                     state: youScrubber,
                     palette: palette
-                ) { dayID in
-                    youScrollPosition.scrollTo(id: dayID, anchor: .center)
+                ) { fraction, _ in
+                    youScrollPosition.scrollTo(y: fraction * youScrubber.maxOffsetY)
                 }
             }
         } else {
@@ -469,8 +484,8 @@ struct TimelineView: View {
                     dayLabels: friendDays.map(\.label),
                     state: friendsScrubber,
                     palette: palette
-                ) { dayID in
-                    friendsScrollPosition.scrollTo(id: dayID, anchor: .center)
+                ) { fraction, _ in
+                    friendsScrollPosition.scrollTo(y: fraction * friendsScrubber.maxOffsetY)
                 }
             }
         }
@@ -562,13 +577,24 @@ struct TimelineView: View {
         }
 
         let sortedDays = grouped.keys.sorted()
-        youDays = sortedDays.map { day in
+        let nextDays = sortedDays.map { day in
             TimelineDayBucket(
                 id: day,
                 label: VoidDates.dayLabel(day, relativeTo: now),
                 items: grouped[day] ?? []
             )
         }
+        var monthMap: [Date: [TimelineDayBucket]] = [:]
+        for bucket in nextDays {
+            let comps = cal.dateComponents([.year, .month], from: bucket.id)
+            let monthStart = cal.date(from: comps) ?? bucket.id
+            monthMap[monthStart, default: []].append(bucket)
+        }
+        let nextMonths = monthMap.keys.sorted().map { m in
+            TimelineMonthBucket(id: m, days: monthMap[m] ?? [])
+        }
+        youDays = nextDays
+        youMonths = nextMonths
         checkInByID = lookup
     }
 
@@ -590,7 +616,7 @@ struct TimelineView: View {
         }
 
         let sortedDays = byDay.keys.sorted()
-        friendDays = sortedDays.map { day in
+        let nextFriendDays = sortedDays.map { day in
             let map = byDay[day] ?? [:]
             let sortedFriendIDs = map.keys.sorted { lhs, rhs in
                 let lo = orderByID[lhs] ?? Int.max
@@ -611,6 +637,7 @@ struct TimelineView: View {
                 rows: rows
             )
         }
+        friendDays = nextFriendDays
     }
 }
 
@@ -632,11 +659,25 @@ private struct YouDaySection: View, Equatable {
         lhs.newlySavedID == rhs.newlySavedID
     }
 
+    private var rowCountForRowsMode: Int {
+        let perRow = max(1, Int((contentWidth + 10) / 38))
+        return max(1, (day.items.count + perRow - 1) / perRow)
+    }
+
+    private var exactHeight: CGFloat {
+        let dotsHeight: CGFloat = mode == .rows
+            ? CGFloat(rowCountForRowsMode) * 28 + CGFloat(rowCountForRowsMode - 1) * 10
+            : 30
+        // top(12) + label(18) + spacing(10) + dotsHeight + bottom(16)
+        return 56 + dotsHeight
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(day.label)
                 .font(.system(size: 13))
                 .foregroundStyle(palette.mute)
+                .frame(height: 18, alignment: .leading)
 
             if mode == .rows {
                 dotRowsGrid
@@ -646,6 +687,7 @@ private struct YouDaySection: View, Equatable {
         }
         .padding(.top, 12)
         .padding(.bottom, 16)
+        .frame(width: contentWidth, height: exactHeight, alignment: .topLeading)
     }
 
     private var dotRowsGrid: some View {
@@ -880,6 +922,7 @@ private struct PopInDot<Content: View>: View {
 private struct ScrollOffsetSnapshot: Equatable {
     let progress: CGFloat
     let bottomOverscroll: CGFloat
+    let maxOffsetY: CGFloat
 }
 
 private struct InviteShareItem: Identifiable {

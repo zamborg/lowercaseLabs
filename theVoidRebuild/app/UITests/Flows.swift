@@ -258,15 +258,31 @@ final class FlowTests: XCTestCase {
         app.buttons["Done"].tap()
     }
 
-    /// Regression test: -openTimeline with 2,000 seeded dots stays on timeline.scroll for 5s
-    /// (must never spuriously bounce back to input from layout/overscroll).
+    /// Regression test: -openTimeline with 2,000 seeded dots has the newest seeded dot visible
+    /// and hittable at launch in BOTH Rows and Time-of-day views (never blank), and stays on
+    /// timeline.scroll for 5s without bouncing back to input.
     func testOpenTimelineWith2000SeedStaysOnTimeline() {
         let app = launch(args: ["-inMemory", "-openTimeline", "-seed", "2000", "-seedFriends"])
         let scroll = app.scrollViews["timeline.scroll"]
         XCTAssertTrue(scroll.waitForExistence(timeout: 10))
+        let todayDot = app.buttons["dot.00000000-0000-4000-8000-000000000001"]
+        XCTAssertTrue(todayDot.waitForExistence(timeout: 5), "Newest seeded dot missing in 2000-dot Rows view")
+        XCTAssertTrue(todayDot.isHittable, "Newest seeded dot not hittable in 2000-dot Rows view")
         Thread.sleep(forTimeInterval: 5.0)
         XCTAssertTrue(scroll.exists, "Timeline bounced away during 5s idle with 2000 seeded dots")
+        XCTAssertTrue(todayDot.isHittable, "Newest seeded dot scrolled out of view during 5s idle")
         XCTAssertFalse(app.textViews["input.text"].exists)
+
+        // Toggle to Time of day -> newest seeded dot must also be visible and hittable.
+        app.buttons["timeline.mode"].tap()
+        XCTAssertTrue(app.staticTexts["6 am"].waitForExistence(timeout: 3))
+        XCTAssertTrue(todayDot.waitForExistence(timeout: 5), "Newest seeded dot missing in 2000-dot Time-of-day view")
+        XCTAssertTrue(todayDot.isHittable, "Newest seeded dot not hittable in 2000-dot Time-of-day view")
+
+        // Toggle back to Rows -> still visible and hittable.
+        app.buttons["timeline.mode"].tap()
+        XCTAssertTrue(todayDot.waitForExistence(timeout: 5))
+        XCTAssertTrue(todayDot.isHittable)
     }
 
     /// Regression test: -openTimeline with no seed stays on timeline.scroll for 5s.
