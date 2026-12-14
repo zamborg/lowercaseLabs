@@ -78,6 +78,17 @@ final class DictationLifecycleTests: XCTestCase {
     @MainActor func testRouteChangeStopsCaptureAndKeepsWords() async {
         await assertLifecycleStop(AVAudioSession.routeChangeNotification)
     }
+
+    @MainActor func testOwnAudioCategoryChangeDoesNotCancelStartup() async {
+        let controller = DictationController(audioSource: HoldingDictationSource())
+        controller.toggle(currentText: "", selection: NSRange(location: 0, length: 0)) { _, _ in }
+        await Task.yield()
+        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil,
+            userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.categoryChange.rawValue])
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(controller.isListening, "Our own setCategory during startup is not a disconnected microphone")
+        controller.cancel()
+    }
     @MainActor private func assertLifecycleStop(_ notification: Notification.Name) async {
         let audio = HoldingDictationSource()
         let controller = DictationController(audioSource: audio)
@@ -87,7 +98,7 @@ final class DictationLifecycleTests: XCTestCase {
         }
         controller.receiveLegacyTranscript("Keep these words", isFinal: false, hadError: false)
         await Task.yield()
-        NotificationCenter.default.post(name: notification, object: nil)
+        NotificationCenter.default.post(name: notification, object: nil, userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue, AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])
         try? await Task.sleep(for: .milliseconds(50))
         XCTAssertFalse(controller.isListening, "Lifecycle changes must release audio capture")
         XCTAssertFalse(controller.isFinishing)
