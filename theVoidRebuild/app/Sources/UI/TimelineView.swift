@@ -62,6 +62,7 @@ struct TimelineView: View {
 
     @Environment(Engine.self) private var engine
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \CheckIn.createdAt, order: .forward) private var checkIns: [CheckIn]
 
@@ -136,6 +137,20 @@ struct TimelineView: View {
         .onAppear {
             rebuildYouBuckets()
             rebuildFriendBuckets()
+            ScrollPacing.begin(mode: mode.rawValue)
+        }
+        .onDisappear {
+            ScrollPacing.end()
+        }
+        .onChange(of: mode) { _, newMode in
+            ScrollPacing.setMode(newMode.rawValue)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                ScrollPacing.begin(mode: mode.rawValue)
+            } else {
+                ScrollPacing.end()
+            }
         }
         .onChange(of: checkIns.count) { _, _ in
             rebuildYouBuckets()
@@ -311,6 +326,7 @@ struct TimelineView: View {
             .defaultScrollAnchor(.bottom)
             .scrollPosition($youScrollPosition)
             .onScrollPhaseChange { _, newPhase in
+                ScrollPacing.setActive(newPhase != .idle)
                 isUserDraggingScroll = (newPhase == .interacting)
                 if newPhase != .interacting {
                     overscrollArmed = false
@@ -379,6 +395,7 @@ struct TimelineView: View {
             await engine.refreshFriends()
         }
         .onScrollPhaseChange { _, newPhase in
+            ScrollPacing.setActive(newPhase != .idle)
             isUserDraggingScroll = (newPhase == .interacting)
             if newPhase != .interacting {
                 overscrollArmed = false
