@@ -25,6 +25,34 @@ final class DictationMergeTests: XCTestCase {
         apply(merge.receive(merge.analyzerTranscript("Next sentence.", isFinal: true)), to: &text)
         XCTAssertEqual(text, "Hello. Next sentence.")
     }
+    func testSelectedTextIsReplacedRatherThanLeftBesideDictation() {
+        var text = "Before OLD after"
+        var merge = DictationTextMerge(text: text, selection: NSRange(location: 7, length: 3))
+        apply(merge.receive("new"), to: &text)
+        XCTAssertEqual(text, "Before new after")
+    }
+
+    func testTypedPrefixBeforeFirstResultGetsAWordBoundary() {
+        var text = ""
+        var merge = DictationTextMerge(text: text, selection: NSRange(location: 0, length: 0))
+        merge.noteUserEdit(range: NSRange(location: 0, length: 0), replacement: "Hello")
+        text = "Hello"
+        apply(merge.receive("world"), to: &text)
+        XCTAssertEqual(text, "Hello world")
+    }
+
+    func testEditingLiveWordsSurvivesShorterPartialRevision() {
+        var text = ""
+        var merge = DictationTextMerge(text: text, selection: NSRange(location: 0, length: 0))
+        apply(merge.receive("Hello world"), to: &text)
+        merge.noteUserEdit(range: NSRange(location: 6, length: 5), replacement: "earth")
+        text = "Hello earth"
+        apply(merge.receive("Hello"), to: &text)
+        XCTAssertEqual(text, "Hello earth", "A shrinking partial must not reinsert text the user corrected")
+        apply(merge.receive("Hello world again"), to: &text)
+        XCTAssertEqual(text, "Hello earth again")
+    }
+
     private func apply(_ edit: DictationTextMerge.Edit, to text: inout String) {
         text = (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
     }
