@@ -40,13 +40,13 @@ final class Engine {
     init() {
         LaunchTiming.begin()
         let options = EngineLaunchOptions(arguments: ProcessInfo.processInfo.arguments)
-        container = EngineStore.make(inMemory: options.inMemory)
+        container = EngineStore.make(inMemory: options.isolated)
         #if targetEnvironment(simulator)
         friendsEnabled = false
         #else
-        friendsEnabled = !options.inMemory && !options.seedFriends
+        friendsEnabled = !options.isolated
         #endif
-        let queueURL = options.inMemory || options.seedFriends ? nil : URL.applicationSupportDirectory.appending(path: "DotOutbox.json")
+        let queueURL = options.isolated ? nil : URL.applicationSupportDirectory.appending(path: "DotOutbox.json")
         friendSync = FriendSync(enabled: friendsEnabled, outboxURL: queueURL)
         LaunchTiming.mark("seed.start")
         if let count = options.seedCount {
