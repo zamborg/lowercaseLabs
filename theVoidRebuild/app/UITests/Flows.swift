@@ -347,6 +347,44 @@ final class FlowTests: XCTestCase {
         )
     }
 
+    /// Regression test: dragging the emotion pad thumb near any edge or corner must keep
+    /// nearby on-pad feeling labels clear of the 40pt thumb circle (never clamped behind it).
+    func testOnPadWordsNeverOverlapThumbNearEdges() {
+        let app = launch(args: ["-inMemory", "-noClassifier"])
+        let done = app.buttons["input.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+
+        let pad = app.otherElements["tag.pad"]
+        XCTAssertTrue(pad.waitForExistence(timeout: 5))
+        let thumb = app.otherElements["tag.thumb"]
+        XCTAssertTrue(thumb.waitForExistence(timeout: 3))
+
+        // Drag into each corner cluster where vocabulary words sit close to the pad edges.
+        let targets: [(String, CGVector)] = [
+            ("bottom-right", CGVector(dx: 0.88, dy: 0.88)),
+            ("top-right", CGVector(dx: 0.92, dy: 0.08)),
+            ("top-left", CGVector(dx: 0.08, dy: 0.08)),
+            ("bottom-left", CGVector(dx: 0.08, dy: 0.88)),
+        ]
+
+        for (label, target) in targets {
+            pad.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: pad.coordinate(withNormalizedOffset: target))
+            let thumbFrame = thumb.frame
+            XCTAssertGreaterThan(thumbFrame.width, 30, "Expected 40pt thumb at \(label)")
+
+            let words = pad.staticTexts.allElementsBoundByIndex
+            XCTAssertGreaterThan(words.count, 0, "Expected at least one on-pad word visible near \(label)")
+            for word in words where word.exists && !word.frame.isEmpty {
+                XCTAssertFalse(
+                    word.frame.intersects(thumbFrame),
+                    "On-pad word '\(word.label)' (\(word.frame)) overlaps thumb (\(thumbFrame)) near \(label)"
+                )
+            }
+        }
+    }
+
     /// Regression test: -openTimeline with 2,000 seeded dots has the newest seeded dot visible
     /// and hittable at launch in BOTH Rows and Time-of-day views (never blank), and stays on
     /// timeline.scroll for 5s without bouncing back to input.
