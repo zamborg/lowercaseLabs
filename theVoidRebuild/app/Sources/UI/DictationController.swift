@@ -123,6 +123,16 @@ import UIKit
         source?.stop()
         guard hasReceivedTranscript || recognitionRequest != nil || speechAnalyzer != nil else { cancel(); return }
         isFinishing = true
+        if !rotating && !switching { drainRecognizer() }
+        let session = generation
+        deadline = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self, self.generation == session else { return }
+            self.cancel() // Preserve the latest displayed hypothesis if no final ever arrives.
+        }
+    }
+
+    private func drainRecognizer() {
         recognitionRequest?.endAudio()
         inputContinuation?.finish()
         inputContinuation = nil
@@ -132,17 +142,11 @@ import UIKit
                 do { try await analyzer.finalizeAndFinishThroughEndOfInput() } catch { }
                 guard let self, self.generation == session else { return }
                 await self.resultsTask?.value
-                guard self.generation == session else { return }
+                guard self.generation == session, self.speechAnalyzer === analyzer else { return }
                 if !self.hasReceivedTranscript { await self.fallbackToLegacy(session: session) }
                 else { self.cancel() }
             }
         } else if recognitionRequest == nil { activeTask?.cancel() }
-        let session = generation
-        deadline = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled, let self, self.generation == session else { return }
-            self.cancel() // Preserve the latest displayed hypothesis if no final ever arrives.
-        }
     }
 
     func cancel() {
@@ -177,7 +181,7 @@ import UIKit
         tryAnalyzer = !useLegacyRecognizerForTesting && !allowServerRecognitionForTesting
         #endif
         if tryAnalyzer, await startAnalyzer(format: format, session: session) { return }
-        guard valid(session) else { throw CancellationError() }
+        guard generation == session, isListening || isFinishing, !Task.isCancelled else { throw CancellationError() }
         try await startLegacy(session: session)
     }
 
@@ -188,7 +192,7 @@ import UIKit
         let analyzer = prepared.analyzer
         let transcriber = prepared.transcriber
         let target = prepared.format
-        guard valid(session) else { await analyzer.cancelAndFinishNow(); return false }
+        guard generation == session, isListening || isFinishing, !Task.isCancelled else { await analyzer.cancelAndFinishNow(); return false }
         do {
             let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
             speechAnalyzer = analyzer
@@ -235,13 +239,14 @@ import UIKit
         switching = true
         firstResultDeadline?.cancel(); firstResultDeadline = nil
         inputContinuation?.finish(); inputContinuation = nil
-        if let analyzer = speechAnalyzer { Task { await analyzer.cancelAndFinishNow() } }
         speechAnalyzer = nil
     }
 
     private func fallbackToLegacy(session: Int) async {
         guard generation == session, isListening || isFinishing, !switching else { return }
+        let previous = speechAnalyzer
         prepareAnalyzerFallback()
+        if let previous { await previous.cancelAndFinishNow() }
         do {
             try await startLegacy(session: session)
             guard generation == session else { return }
@@ -319,12 +324,16 @@ import UIKit
                     self.speechAnalyzer = nil
                     self.merge.commit()
                     self.packets.removeAll(); self.cycleSeconds = 0
-                    self.rotating = false
-                    let queued = self.pending; self.pending.removeAll()
+                    self.hasReceivedTranscript = false
                     do {
-                        try await self.startLegacy(session: session)
+                        let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!
+                        try await self.configureRecognizer(format: format, session: session)
+                        guard self.generation == session else { return }
+                        let queued = self.pending; self.pending.removeAll()
+                        self.rotating = false
+                        self.rotationDeadline?.cancel(); self.rotationDeadline = nil
                         for packet in queued { self.ingest(packet) }
-                        if self.isFinishing { self.recognitionRequest?.endAudio() }
+                        if self.isFinishing { self.drainRecognizer() }
                     } catch { self.fail("Dictation stopped. Your words are kept. Tap the mic to continue.") }
                 }
             }
