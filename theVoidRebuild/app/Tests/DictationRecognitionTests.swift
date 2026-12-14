@@ -20,7 +20,7 @@ final class DictationRecognitionTests: XCTestCase {
         #if targetEnvironment(simulator)
         if !server { try await proveSimulatorHasOnDeviceAssets() }
         #endif
-        let controller = DictationController(audioSource: FixtureDictationSource(url: url, pace: .realtime), locale: Locale(identifier: "en-US"))
+        let controller = DictationController(audioSource: FixtureDictationSource(url: url, pace: .realtime), locale: Locale(identifier: server ? "en-GB" : "en-US"))
         controller.allowServerRecognitionForTesting = server
         var text = ""
         var updates = 0
@@ -40,7 +40,10 @@ final class DictationRecognitionTests: XCTestCase {
         XCTAssertTrue(text.lowercased().contains("grateful"), "Must recognize fixture words")
         XCTAssertTrue(streamedBeforeEnd, "Words must appear while audio is still streaming")
         if fixture != "short" { XCTAssertTrue(text.lowercased().contains("outside"), "Second sentence after pause must survive") }
-        if fixture == "long" { XCTAssertGreaterThan(text.split(whereSeparator: \.isWhitespace).count, 100, "Must continue across the 60-second boundary") }
+        if fixture == "long" {
+            XCTAssertGreaterThan(text.split(whereSeparator: \.isWhitespace).count, 100, "Must continue across the 60-second boundary")
+            XCTAssertTrue(text.lowercased().contains("final sentence after one minute"), "The unique tail beyond 60 seconds must survive, not just the first cycle")
+        }
         XCTAssertFalse(controller.isListening)
         XCTAssertFalse(controller.isFinishing)
     }
