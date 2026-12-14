@@ -1,3 +1,4 @@
+import Synchronization
 import AVFAudio
 import Foundation
 import Speech
@@ -420,12 +421,20 @@ enum AudioThread {
         { buffer, _ in box.value.append(buffer) }
     }
 
+    #if DEBUG
+    /// Test diagnostics only: the last recognizer error as "domain#code".
+    static let debugLastRecognizerError = Mutex<String?>(nil)
+    #endif
+
     static func recognitionHandler(
         _ deliver: @escaping @Sendable (_ transcript: String?, _ isFinal: Bool, _ hadError: Bool) -> Void
     ) -> (SFSpeechRecognitionResult?, (any Error)?) -> Void {
         { result, error in
             #if DEBUG
-            if let error { print("DICTATION_RECOGNIZER_ERROR \(error as NSError)") }
+            if let error {
+                print("DICTATION_RECOGNIZER_ERROR \(error as NSError)")
+                AudioThread.debugLastRecognizerError.withLock { $0 = (error as NSError).domain + "#" + String((error as NSError).code) }
+            }
             #endif
             deliver(result?.bestTranscription.formattedString, result?.isFinal ?? false, error != nil)
         }

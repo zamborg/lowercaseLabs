@@ -22,13 +22,16 @@ if [ $T -ne 0 ] && grep -q "failed preflight checks" build/test.log; then   # si
   echo "Simulator busy; rebooting ${VOID_SIM:-Void Lead} and retrying"; xcrun simctl shutdown "$SIMID" 2>/dev/null; run_tests; T=$?
 fi
 { echo "# Verify report  $(date '+%F %T')  $([ $T -eq 0 ] && echo PASS || echo FAIL)"; echo '```'
-  grep -E "Test Case.*(passed|failed)|measured|TEST (SUCCEEDED|FAILED)|^[^ ]+:[0-9]+: error:" build/test.log | sed 's/^.*Test Case/Test Case/'; echo '```'
+  for k in passed failed skipped; do printf '%s %s  ' "$k" "$(grep -cE "Test Case '.*' $k" build/test.log)"; done; echo '(a skip is never a pass)'
+  grep -E "Test Case.*(passed|failed|skipped)|DICTATION_ASR |measured|TEST (SUCCEEDED|FAILED)|^[^ ]+:[0-9]+: error:" build/test.log | sed 's/^.*Test Case/Test Case/'; echo '```'
   echo "Simulator: ${VOID_SIM:-Void Lead} (iPhone 17 Pro, iOS 26.5), Debug. Screenshots: build/shots/"; echo
   cat <<'NOT'
 ## What this run did not cover
 - Perf budgets (launch-to-type 400 ms, 2,000-dot scroll hitches, classifier 300 ms): separate gate, ../perf/run.sh.
 - The simulator's launch floor (bare UIKit text field ~917 ms) exceeds 400 ms, so the launch budget is only provable on an iPhone 14 Pro.
-- Real mic and on-device streaming dictation; device haptics; A16 classifier latency, heat, background suspension.
+- Real mic and on-device recognition: the simulator's on-device recognizer fails to load (skipped tests above). Real recognition ran here
+  only via Apple's servers on synthetic clips (DICTATION_ASR lines); on-device SpeechTranscriber is proven on the Mac rig
+  (VOID_MAC_TESTS=TheVoidTests/DictationRecognitionTests ./rig-mac.sh), not on an iPhone. Device haptics; A16 classifier latency, heat, background suspension.
 - CloudKit: no signed entitlement or account in the simulator. Two-account invite/accept, dot delivery and withdrawal, APNs pushes,
   account switches, airplane-mode reconnection, the friends cap, and the production schema are unverified here.
 - The hand-derived CD_CheckIn schema has not been confirmed by a signed device run.
