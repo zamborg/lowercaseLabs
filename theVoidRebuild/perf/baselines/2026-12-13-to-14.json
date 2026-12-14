@@ -2,6 +2,13 @@
   "classifierQualityEvidence": "CLASSIFIER_EVIDENCE iPhone 17 Pro simulator iOS 26.5; CPU only; cold_ms=471.185375; correct=34/40; suggestions=40/40; p50_ms=28.343125; p95_ms=30.402291; max_ms=34.283416; reasons=[\"suggested\": 40]; misses=[\"I\\'m panicking about tomorrow\\'s exam.: PadPoint(pleasantness: 0.5013610568136351, energy: 0.591349858048658)\", \"I feel relieved that the surgery went well.: PadPoint(pleasantness: 0.5376431361606477, energy: 0.11574461107480553)\", \"I\\'m relaxed and at ease this evening.: PadPoint(pleasantness: 0.6651204030254733, energy: 0.35610200669440795)\", \"I feel peaceful curled up with a book.: PadPoint(pleasantness: 0.4999548858800057, energy: 0.24189541606669054)\", \"I\\'m feeling calm after a slow walk.: PadPoint(pleasantness: 0.4880076039550542, energy: 0.08999490707752711)\", \"I\\'m relieved that I don\\'t have to worry anymore.: PadPoint(pleasantness: 0.48161082310424547, energy: 0.026428901475648102)\"]",
   "controlSourceSHA256": "484a430f1b7d9538d10cab515ebdcd4aa4bf5d2c700e8aca176f89e8f146b15f",
   "definition": "kernel process start to first responder + keyboardDidShow; cold means first launch after simulator reboot; warm median of five; XCUI drops its native warm-up iteration",
+  "functionalVerification": {
+    "completedLocal": "2026-12-14 00:18:13 America/Los_Angeles",
+    "configuration": "Debug",
+    "failed": 0,
+    "passed": 32,
+    "report": "app/build/verify-report.md"
+  },
   "gate": {
     "launch400ms": "FAIL",
     "nativeHitchTelemetry": "not exported",

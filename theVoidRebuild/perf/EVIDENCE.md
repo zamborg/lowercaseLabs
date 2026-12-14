@@ -1,5 +1,8 @@
 Measured 2026-12-13/14 on Void Sol, iPhone 17 Pro simulator iOS 26.5, Apple M1 Max.
-The performance gate is RED. No assertion or budget was relaxed.
+The final Debug functional verification passed 32/32 tests on the same branch
+(app/build/verify-report.md, 2026-12-14 00:18:13); latest light/dark timeline
+screenshots were also inspected. The performance gate is RED. No assertion or
+budget was relaxed.
 
 Fresh Release: true process-start→keyboard warm median is 1021.488 ms directly,
 versus 937.123 ms for the bare UIKit control (84.365 ms app overhead). Under XCUI
