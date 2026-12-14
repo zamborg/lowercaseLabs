@@ -37,6 +37,7 @@ in that mode on the Mac (10 edits, 0.393 s including setup/drain).
 | Mac, short, paced | SpeechTranscriber, on-device | 10 | Today, I feel grateful for my family. |
 | Mac, pause, paced | SpeechTranscriber, on-device | 21 | Both sentences, including the quiet walk outside. |
 | Mac, long, paced | SpeechTranscriber, on-device | 221 | All repeated sentences and “This is the final sentence after one minute.” |
+| Mac, silence, paced | SpeechTranscriber, on-device | 0 | No invented words; left listening state at EOF in 2.20 s. |
 | Void Sol, short, paced | SFSpeechRecognizer, server substitution | 8 | Today I feel grateful for my family |
 | Void Sol, pause, paced | SFSpeechRecognizer, server substitution | 16 | Both sentences; recognizer punctuation differed. |
 | Void Sol, long, paced | SFSpeechRecognizer, server substitution | 173 | Repeated sentences and the unique final sentence beyond 60 s. |
@@ -83,8 +84,9 @@ and launch A/B checks. No pre-InputReady work was added in this branch.
 | Unbounded analyzer preparation | 94da819 | 818a8ab |
 | Real long fixture loses unique ending after cycle rotation | 0b5c87a | ce69d3a |
 | First-result timer cancels its own fallback task | 597b8ff | 6bb9bb9 |
+| Empty analyzer callback incorrectly disables the first-word deadline | 7bd18ac | 49a3def |
 
-DictationMergeTests (9), DictationLifecycleTests (12), DictationStartupTests (2),
+DictationMergeTests (9), DictationLifecycleTests (13), DictationStartupTests (2),
 DictationAudioSourceTests (4), and DictationThreadingTests (4) test merge/session,
 permission/lifecycle edges, PCM pacing/conversion/ownership and real audio-framework
 callback threads. They do NOT run a real recognizer. Permission tests substitute
