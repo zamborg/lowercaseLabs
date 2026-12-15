@@ -89,6 +89,9 @@ enum PadColor {
     /// The colour stops of a dot: the thumb position first, then each picked word
     /// whose pad position is far enough (> 0.45) from every stop already taken.
     /// One stop = a flat dot; several = a smooth gradient (never slices).
+    /// FIX3 interface; the tag-only behaviour follows in its regression fix.
+    static func stops(words: [String]) -> [OKLab] { stops(point: .center, words: words) }
+
     static func stops(point: PadPoint, words: [String]) -> [OKLab] {
         var pts = [point]
         for w in words {
