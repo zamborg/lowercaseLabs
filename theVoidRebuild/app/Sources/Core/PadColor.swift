@@ -99,5 +99,4 @@ enum PadColor {
     }
 
     /// Source compatibility while UI switches to the tag-only signature.
-    static func stops(point: PadPoint, words: [String]) -> [OKLab] { stops(words: words) }
 }

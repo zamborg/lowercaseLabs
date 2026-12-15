@@ -7,11 +7,12 @@ final class DotColorTests: XCTestCase {
         let expected = words.compactMap(Feelings.position(of:)).map(PadColor.lab)
         XCTAssertEqual(PadColor.stops(words: words), expected)
         for point in [PadPoint.center, PadPoint(pleasantness: -1, energy: 1), PadPoint(pleasantness: 1, energy: -1)] {
-            XCTAssertEqual(PadColor.stops(point: point, words: words), expected, "A thumb cannot add or change a chosen word's colour")
+            let checkIn = CheckIn(energy: point.energy, pleasantness: point.pleasantness, words: words)
+            XCTAssertEqual(checkIn.dotColors, expected, "A thumb cannot add or change a chosen word's colour")
         }
     }
     func testNoWordsIsNeutralAndOneWordIsFlat() {
-        XCTAssertEqual(PadColor.stops(point: PadPoint(pleasantness: 1, energy: 1), words: []), [PadColor.neutral])
+        XCTAssertEqual(CheckIn(energy: 1, pleasantness: 1, words: []).dotColors, [PadColor.neutral], "With no words the thumb still adds no colour")
         XCTAssertEqual(PadColor.stops(words: []), [PadColor.neutral])
         XCTAssertEqual(PadColor.stops(words: ["calm"]), [PadColor.lab(Feelings.position(of: "calm")!)])
     }

@@ -9,9 +9,9 @@ ID=$(xcrun simctl list devices available | awk -F'[()]' -v n="$SIM" '$0 ~ "^ +"n
 OUT="build/perf-${CONFIG}-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 xcodegen generate >/dev/null || exit 1
-xcodebuild build-for-testing -project TheVoid.xcodeproj -scheme TheVoid -configuration "$CONFIG" \
+xcodebuild build-for-testing -project TheVoid.xcodeproj -scheme TheVoid -configuration "$CONFIG" -skip-testing:TheVoidTests \
   -destination "id=$ID" -derivedDataPath "build/perf-$CONFIG" CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES ONLY_ACTIVE_ARCH=YES \
-  -skipMacroValidation -skipPackagePluginValidation > "$OUT/build.log" 2>&1 || { rg 'error:' "$OUT/build.log"; exit 1; }
+  -skipMacroValidation -skipPackagePluginValidation > "$OUT/build.log" 2>&1 || { grep -E 'error:' "$OUT/build.log"; exit 1; }
 python3 ../perf/direct-launch.py --app "build/perf-$CONFIG/Build/Products/$CONFIG-iphonesimulator/TheVoid.app" --out "$OUT/direct" --sim "$SIM" > "$OUT/direct.log" 2>&1
 DIRECT=$?
 CONTROL=0
@@ -38,7 +38,7 @@ SCROLL=$?
 xcrun xcresulttool get test-results metrics --path "$OUT/launch.xcresult" > "$OUT/launch-metrics.json"
 xcrun xcresulttool get test-results metrics --path "$OUT/scroll-classifier.xcresult" > "$OUT/scroll-metrics.json"
 xcrun xcresulttool export attachments --path "$OUT/scroll-classifier.xcresult" --output-path "$OUT/attachments" >/dev/null
-rg 'LAUNCH_EVIDENCE|SCROLL_EVIDENCE|measured|Test Case.*(passed|failed)|error: -' "$OUT/launch.log" "$OUT/scroll-classifier.log"
+grep -E 'LAUNCH_EVIDENCE|SCROLL_EVIDENCE|measured|Test Case.*(passed|failed)|error: -' "$OUT/launch.log" "$OUT/scroll-classifier.log"
 python3 ../perf/collect-pacing.py --sim-id "$ID" --out "$OUT/pacing" --since "$SCROLL_STARTED" > "$OUT/pacing.log" 2>&1
 PACING=$?
 cat "$OUT/pacing.log"
