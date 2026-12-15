@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import UIKit
 
 @MainActor protocol PhotoCaptureSource: AnyObject {
     var requiresCameraPermission: Bool { get }
@@ -18,16 +19,18 @@ enum PhotoCaptureError: Error, Equatable { case unsupported, unavailable, cancel
     var backPreviewLayer: AVCaptureVideoPreviewLayer? { nil }
     var frontPreviewLayer: AVCaptureVideoPreviewLayer? { nil }
     private(set) var fixturePreviewPair: CapturedPhotoPair?
+    private var running = false
     func start() async throws {
         guard let back = Bundle.main.url(forResource: "photo-back", withExtension: "jpg"),
               let front = Bundle.main.url(forResource: "photo-front", withExtension: "jpg") else { throw PhotoCaptureError.invalidImage }
         fixturePreviewPair = CapturedPhotoPair(backData: try Data(contentsOf: back), frontData: try Data(contentsOf: front))
+        running = true
     }
     func capture() async throws -> CapturedPhotoPair {
-        guard let fixturePreviewPair else { throw PhotoCaptureError.unavailable }
+        guard running, let fixturePreviewPair else { throw PhotoCaptureError.unavailable }
         return fixturePreviewPair
     }
-    func stop() async { }
+    func stop() async { running = false }
 }
 
 @MainActor final class LivePhotoCaptureSource: PhotoCaptureSource {
@@ -49,6 +52,8 @@ enum PhotoCaptureError: Error, Equatable { case unsupported, unavailable, cancel
     private let authorization: () -> AVAuthorizationStatus
     private let requestPermission: () async -> Bool
     private let supportsMultiCam: () -> Bool
+    private var generation = 0
+    private var lifecycle: PhotoLifecycleObserver?
     var backPreviewLayer: AVCaptureVideoPreviewLayer? { source.backPreviewLayer }
     var frontPreviewLayer: AVCaptureVideoPreviewLayer? { source.frontPreviewLayer }
     var fixturePreviewPair: CapturedPhotoPair? { source.fixturePreviewPair }
@@ -63,15 +68,77 @@ enum PhotoCaptureError: Error, Equatable { case unsupported, unavailable, cancel
         self.supportsMultiCam = supportsMultiCam
     }
     func start() async {
+        guard state != .ready, state != .starting, state != .requestingPermission, state != .capturing, state != .captured else { return }
+        generation += 1
+        let session = generation
+        hintMessage = nil
+        lifecycle = PhotoLifecycleObserver { [weak self] background in
+            Task { @MainActor [weak self] in
+                guard let self, self.generation == session else { return }
+                // The system permission alert resigns activity before any camera runs.
+                if !background && self.state == .requestingPermission { return }
+                await self.stop()
+            }
+        }
+        if source.requiresCameraPermission {
+            guard supportsMultiCam() else { state = .unsupported; hintMessage = "Both cameras aren't available on this device."; return }
+            var status = authorization()
+            if status == .notDetermined {
+                state = .requestingPermission
+                status = await requestPermission() ? .authorized : .denied
+            }
+            guard generation == session, !Task.isCancelled else { return }
+            guard status == .authorized else {
+                state = status == .restricted ? .restricted : .permissionDenied
+                hintMessage = status == .restricted ? "Camera access is restricted on this device." : "Camera access is off. Enable it in Settings to take photos."
+                return
+            }
+        }
         state = .starting
-        do { try await source.start(); state = .ready }
-        catch { state = .unsupported; hintMessage = "Both cameras aren't available on this device." }
+        do {
+            try await source.start()
+            guard generation == session, !Task.isCancelled else { return }
+            state = .ready
+        } catch {
+            guard generation == session else { return }
+            await source.stop()
+            state = error as? PhotoCaptureError == .unsupported ? .unsupported : .failed
+            hintMessage = state == .unsupported ? "Both cameras aren't available on this device." : "Couldn't open both cameras. Try again."
+        }
     }
     func capture() async {
+        guard state == .ready else { return }
+        let session = generation
         state = .capturing
-        do { photo = try await source.capture(); state = .captured }
-        catch { state = .failed; hintMessage = "Couldn't take both photos. Try again." }
+        do {
+            let pair = try await source.capture()
+            guard generation == session, !Task.isCancelled else { return }
+            photo = pair
+            await source.stop()
+            guard generation == session else { return }
+            state = .captured
+        } catch {
+            guard generation == session else { return }
+            await source.stop()
+            state = .failed
+            hintMessage = "Couldn't take both photos. Try again."
+        }
     }
-    func retake() async { photo = nil; await start() }
-    func stop() async { await source.stop(); state = .idle }
+    func retake() async { await stop(); photo = nil; await start() }
+    func stop() async {
+        generation += 1
+        lifecycle = nil
+        state = .idle
+        await source.stop()
+    }
+}
+
+private final class PhotoLifecycleObserver: @unchecked Sendable {
+    private let tokens: [NSObjectProtocol]
+    init(_ pause: @escaping @Sendable (Bool) -> Void) {
+        tokens = [UIApplication.didEnterBackgroundNotification, UIApplication.willResignActiveNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in pause(name == UIApplication.didEnterBackgroundNotification) }
+        }
+    }
+    deinit { for token in tokens { NotificationCenter.default.removeObserver(token) } }
 }
