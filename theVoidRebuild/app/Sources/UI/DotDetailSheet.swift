@@ -184,7 +184,7 @@ struct PhotoDetailSheet: View {
                             }
                         }
                     )
-                    .padding(.top, 12)
+                    .padding(.top, 18)
 
                     VStack(spacing: 4) {
                         Text(VoidDates.detailTimestamp(checkIn.createdAt))
