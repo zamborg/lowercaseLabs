@@ -1,3 +1,4 @@
+#if DEBUG // uses DEBUG-only test hooks on DictationController/AudioThread; unit tests run in Debug
 import XCTest
 import AVFAudio
 import UIKit
@@ -182,3 +183,4 @@ final class DictationLifecycleTests: XCTestCase {
     }
     func stop() { stopped = true; continuation?.finish(); continuation = nil }
 }
+#endif

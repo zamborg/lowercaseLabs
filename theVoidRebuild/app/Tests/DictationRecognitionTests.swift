@@ -1,3 +1,4 @@
+#if DEBUG // uses DEBUG-only test hooks on DictationController/AudioThread; unit tests run in Debug
 import XCTest
 import Speech
 @testable import TheVoid
@@ -160,3 +161,4 @@ private final class DictationControlResult: @unchecked Sendable {
 private func makeControlHandler(_ state: DictationControlResult, _ done: XCTestExpectation) -> (SFSpeechRecognitionResult?, Error?) -> Void {
     { result, error in state.update(result, error: error, done: done) }
 }
+#endif

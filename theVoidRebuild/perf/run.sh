@@ -9,7 +9,7 @@ ID=$(xcrun simctl list devices available | awk -F'[()]' -v n="$SIM" '$0 ~ "^ +"n
 OUT="build/perf-${CONFIG}-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 xcodegen generate >/dev/null || exit 1
-xcodebuild build-for-testing -project TheVoid.xcodeproj -scheme TheVoid -configuration "$CONFIG" -skip-testing:TheVoidTests \
+xcodebuild build-for-testing -project TheVoid.xcodeproj -scheme TheVoid -configuration "$CONFIG" \
   -destination "id=$ID" -derivedDataPath "build/perf-$CONFIG" CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES ONLY_ACTIVE_ARCH=YES \
   -skipMacroValidation -skipPackagePluginValidation > "$OUT/build.log" 2>&1 || { grep -E 'error:' "$OUT/build.log"; exit 1; }
 python3 ../perf/direct-launch.py --app "build/perf-$CONFIG/Build/Products/$CONFIG-iphonesimulator/TheVoid.app" --out "$OUT/direct" --sim "$SIM" > "$OUT/direct.log" 2>&1
