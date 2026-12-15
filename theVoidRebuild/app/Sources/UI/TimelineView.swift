@@ -848,11 +848,14 @@ private struct YouDaySection: View, Equatable {
             onTapDot(item.id)
         } label: {
             if let thumb = item.thumbnailData.flatMap({ PhotoThumbnailCache.shared.image(id: item.id, data: $0) }) {
-                // Precomposed 96px transparent two-circle image; draw as-is with no extra circular clip.
+                // Precomposed transparent two-circle PNG (front bottom-right overflowing outward);
+                // draw at size * canvasScale top-leading inside a size frame with no clipping.
+                let canvasSize = size * PhotoThumbnailCache.canvasScale
                 Image(uiImage: thumb)
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: size, height: size)
+                    .frame(width: canvasSize, height: canvasSize)
+                    .frame(width: size, height: size, alignment: .topLeading)
             } else {
                 DotView(stops: item.stops, seedID: item.id.uuidString, size: size)
             }
