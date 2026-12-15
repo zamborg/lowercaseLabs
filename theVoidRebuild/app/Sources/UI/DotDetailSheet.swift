@@ -21,7 +21,7 @@ struct CheckInDetailSheet: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 18) {
                     DotView(
-                        stops: checkIn.dotColors,
+                        stops: PadColor.stops(words: checkIn.words),
                         seedID: checkIn.id.uuidString,
                         size: 84
                     )

@@ -679,7 +679,7 @@ struct TimelineView: View {
             let hourValue = Double(comps.hour ?? 12) + Double(comps.minute ?? 0) / 60.0
             let rawFrac = (hourValue - 6.0) / 18.0
             let clamped = CGFloat(min(0.97, max(0.03, rawFrac)))
-            let item = TimelineDotItem(id: c.id, stops: c.dotColors, timeFraction: clamped)
+            let item = TimelineDotItem(id: c.id, stops: PadColor.stops(words: c.words), timeFraction: clamped)
             grouped[day, default: []].append(item)
         }
 

@@ -89,7 +89,7 @@ struct TagView: View {
 
                 VStack(spacing: 10) {
                     DotView(
-                        stops: PadColor.stops(point: point, words: pickedWords),
+                        stops: PadColor.stops(words: pickedWords),
                         seedID: previewSeed,
                         size: 64
                     )
