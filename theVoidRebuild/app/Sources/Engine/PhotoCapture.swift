@@ -48,16 +48,19 @@ enum PhotoCaptureError: Error, Equatable { case unsupported, unavailable, cancel
     private let source: any PhotoCaptureSource
     private let authorization: () -> AVAuthorizationStatus
     private let requestPermission: () async -> Bool
+    private let supportsMultiCam: () -> Bool
     var backPreviewLayer: AVCaptureVideoPreviewLayer? { source.backPreviewLayer }
     var frontPreviewLayer: AVCaptureVideoPreviewLayer? { source.frontPreviewLayer }
     var fixturePreviewPair: CapturedPhotoPair? { source.fixturePreviewPair }
 
     init(source: (any PhotoCaptureSource)? = nil,
          authorization: @escaping () -> AVAuthorizationStatus = { AVCaptureDevice.authorizationStatus(for: .video) },
-         requestPermission: @escaping () async -> Bool = { await AVCaptureDevice.requestAccess(for: .video) }) {
+         requestPermission: @escaping () async -> Bool = { await AVCaptureDevice.requestAccess(for: .video) },
+         supportsMultiCam: @escaping () -> Bool = { AVCaptureMultiCamSession.isMultiCamSupported }) {
         self.source = source ?? (ProcessInfo.processInfo.arguments.contains("-photoFixtures") ? FixturePhotoCaptureSource() : LivePhotoCaptureSource())
         self.authorization = authorization
         self.requestPermission = requestPermission
+        self.supportsMultiCam = supportsMultiCam
     }
     func start() async {
         state = .starting
