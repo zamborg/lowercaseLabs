@@ -81,7 +81,7 @@ import XCTest
             // Reset outside measurement, matching Apple's XCTHitchMetric example.
             scroll.swipeUp(velocity: .fast)
         }
-        evidence("SCROLL_EVIDENCE mode=\(mode) checkins=2000 cross-quadrant-gradients=800; native scroll/deceleration metrics attached; simulator substitutes display/GPU hardware")
+        evidence("SCROLL_EVIDENCE mode=\(mode) checkins=2000 photo-dots=500 cross-quadrant-gradients=800; native scroll/deceleration metrics attached; simulator substitutes display/GPU hardware")
         app.terminate()
     }
 
