@@ -24,6 +24,8 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>The Void captures both cameras for a check-in. Photos stay in your private journal.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>The Void turns your voice into text on this device. Audio is never stored.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
