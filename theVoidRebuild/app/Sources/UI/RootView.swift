@@ -181,6 +181,13 @@ struct RootView: View {
                 supportsMultiCam: { true }
             )
         }
+        if ProcessInfo.processInfo.arguments.contains("-cameraUnsupported") {
+            return PhotoCaptureController(
+                source: LivePhotoCaptureSource(),
+                authorization: { .authorized },
+                supportsMultiCam: { false }
+            )
+        }
         return PhotoCaptureController()
     }
 

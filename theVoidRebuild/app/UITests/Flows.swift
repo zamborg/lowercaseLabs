@@ -697,7 +697,8 @@ final class FlowTests: XCTestCase {
 
     /// Unsupported dual-camera hardware (e.g. simulator without fixtures) shows a clear hint without a Settings link.
     func testCameraUnsupportedShowsHintWithoutSettingsLink() {
-        let app = launch(args: ["-inMemory"])
+        // Pinned like -cameraDenied: the simulator's real camera permission varies by device state.
+        let app = launch(args: ["-inMemory", "-cameraUnsupported"])
 
         let cameraButton = app.buttons["input.camera"]
         XCTAssertTrue(cameraButton.waitForExistence(timeout: 5))
