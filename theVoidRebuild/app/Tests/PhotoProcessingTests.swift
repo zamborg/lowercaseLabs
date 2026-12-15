@@ -127,8 +127,10 @@ enum PhotoTestImages {
     var fixturePreviewPair: CapturedPhotoPair? { nil }
     let pair: CapturedPhotoPair
     var starts = 0, captures = 0, stops = 0
+    var startDelay: Duration = .zero
+    var captureDelay: Duration = .zero
     init(pair: CapturedPhotoPair, requiresCameraPermission: Bool = false) { self.pair = pair; self.requiresCameraPermission = requiresCameraPermission }
-    func start() async throws { starts += 1 }
-    func capture() async throws -> CapturedPhotoPair { captures += 1; return pair }
+    func start() async throws { starts += 1; try await Task.sleep(for: startDelay) }
+    func capture() async throws -> CapturedPhotoPair { captures += 1; try await Task.sleep(for: captureDelay); return pair }
     func stop() async { stops += 1 }
 }
