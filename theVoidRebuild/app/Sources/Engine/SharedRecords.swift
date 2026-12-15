@@ -83,8 +83,14 @@ struct DotOutbox: Codable, Sendable {
         publishedIDs = try values.decodeIfPresent(Set<UUID>.self, forKey: .publishedIDs) ?? []
         dotColorsVersion = try values.decodeIfPresent(Int.self, forKey: .dotColorsVersion) ?? 1
     }
-    /// Compiling migration interface; the durable version transition follows its test.
-    mutating func migrateColors(shared: [SharedDotPayload]) -> Bool { false }
+    /// Queue current projections before advancing the marker; one atomic outbox
+    /// write persists both, so a process exit can safely retry this idempotent migration.
+    mutating func migrateColors(shared: [SharedDotPayload]) -> Bool {
+        guard dotColorsVersion < 2 else { return false }
+        for dot in shared { set(id: dot.id, dot: dot) }
+        dotColorsVersion = 2
+        return true
+    }
     mutating func notePublication(id: UUID) { publishedIDs.insert(id) }
     mutating func set(id: UUID, dot: SharedDotPayload?) {
         // A check-in that has always been private creates no record or network intent.
