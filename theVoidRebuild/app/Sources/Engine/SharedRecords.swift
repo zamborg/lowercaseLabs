@@ -74,6 +74,17 @@ struct DotOutbox: Codable, Sendable {
     }
     private(set) var items: [UUID: Item] = [:]
     private(set) var publishedIDs: Set<UUID> = []
+    private(set) var dotColorsVersion = 1
+    private enum CodingKeys: String, CodingKey { case items, publishedIDs, dotColorsVersion }
+    init() { }
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        items = try values.decodeIfPresent([UUID: Item].self, forKey: .items) ?? [:]
+        publishedIDs = try values.decodeIfPresent(Set<UUID>.self, forKey: .publishedIDs) ?? []
+        dotColorsVersion = try values.decodeIfPresent(Int.self, forKey: .dotColorsVersion) ?? 1
+    }
+    /// Compiling migration interface; the durable version transition follows its test.
+    mutating func migrateColors(shared: [SharedDotPayload]) -> Bool { false }
     mutating func notePublication(id: UUID) { publishedIDs.insert(id) }
     mutating func set(id: UUID, dot: SharedDotPayload?) {
         // A check-in that has always been private creates no record or network intent.

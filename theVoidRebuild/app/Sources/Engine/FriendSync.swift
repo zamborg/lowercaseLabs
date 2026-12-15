@@ -55,6 +55,15 @@ actor FriendSync {
         Task { await flush() }
     }
 
+    /// Re-project existing shared entries before any network prepare/retry.
+    func migrateColors(shared: [SharedDotPayload]) {
+        restoreIfNeeded()
+        guard outbox.migrateColors(shared: shared) else { return }
+        mutationRevision &+= 1
+        persist()
+        Task { await flush() }
+    }
+
     private func persist() {
         guard let outboxURL else { return }
         do {
