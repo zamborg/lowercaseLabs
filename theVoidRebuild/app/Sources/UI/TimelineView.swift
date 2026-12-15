@@ -21,17 +21,19 @@ struct TimelineDotItem: Identifiable, Equatable {
     let thumbnailData: Data?
 
     var hasPhotos: Bool { thumbnailData != nil }
+
+    static func == (lhs: TimelineDotItem, rhs: TimelineDotItem) -> Bool {
+        lhs.id == rhs.id &&
+        lhs.stops == rhs.stops &&
+        lhs.timeFraction == rhs.timeFraction &&
+        lhs.thumbnailData?.count == rhs.thumbnailData?.count
+    }
 }
 
 struct TimelineDayBucket: Identifiable, Equatable {
     let id: Date
     let label: String
     let items: [TimelineDotItem]
-}
-
-struct TimelineMonthBucket: Identifiable, Equatable {
-    let id: Date
-    let days: [TimelineDayBucket]
 }
 
 struct FriendTimelineRow: Identifiable, Equatable {
@@ -109,7 +111,6 @@ struct TimelineView: View {
         _mode = State(initialValue: initialMode)
     }
     @State private var youDays: [TimelineDayBucket] = []
-    @State private var youMonths: [TimelineMonthBucket] = []
     @State private var checkInByID: [UUID: CheckIn] = [:]
     @State private var friendDays: [FriendDayBucket] = []
 
@@ -122,10 +123,12 @@ struct TimelineView: View {
     @State private var inviteError: String?
     @State private var inviteShareItem: InviteShareItem?
     @State private var isUserDraggingScroll = false
+    @State private var isScrollActive = false
     @State private var overscrollArmed = false
     @State private var pinYouBottom = false
     @State private var pinFriendsBottom = false
     @State private var pinResetTask: Task<Void, Never>?
+    @State private var thumbWarmTask: Task<Void, Never>?
     @State private var pullHaptic = UIImpactFeedbackGenerator(style: .light)
 
     private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
@@ -183,6 +186,8 @@ struct TimelineView: View {
             ScrollPacing.begin(mode: mode.rawValue)
         }
         .onDisappear {
+            thumbWarmTask?.cancel()
+            thumbWarmTask = nil
             ScrollPacing.end()
         }
         .onChange(of: mode) { _, newMode in
@@ -199,6 +204,8 @@ struct TimelineView: View {
             if phase == .active {
                 ScrollPacing.begin(mode: mode.rawValue)
             } else {
+                thumbWarmTask?.cancel()
+                thumbWarmTask = nil
                 ScrollPacing.end()
             }
         }
@@ -344,74 +351,99 @@ struct TimelineView: View {
             .scrollIndicators(.hidden)
             .accessibilityIdentifier("timeline.scroll")
         } else {
-            ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(youMonths) { month in
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(month.days) { day in
-                                YouDaySection(
-                                    day: day,
-                                    mode: mode,
-                                    contentWidth: contentWidth,
-                                    palette: palette,
-                                    newlySavedID: newlySavedID,
-                                    onTapDot: { id in
-                                        if let checkIn = checkInByID[id] {
-                                            onSelectCheckIn(checkIn)
-                                        }
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(youDays) { day in
+                            YouDaySection(
+                                day: day,
+                                mode: mode,
+                                contentWidth: contentWidth,
+                                palette: palette,
+                                newlySavedID: newlySavedID,
+                                onTapDot: { id in
+                                    if let checkIn = checkInByID[id] {
+                                        onSelectCheckIn(checkIn)
                                     }
-                                )
-                                .equatable()
-                                .id(day.id)
-                            }
+                                }
+                            )
+                            .equatable()
+                            .id(day.id)
                         }
                     }
+                    .padding(.leading, 20)
+                    .padding(.trailing, trailingInset)
+                    .padding(.top, 8)
+                    .padding(.bottom, 114)
                 }
-                .padding(.leading, 20)
-                .padding(.trailing, trailingInset)
-                .padding(.top, 8)
-                .padding(.bottom, 114)
+                .scrollIndicators(.hidden)
+                .defaultScrollAnchor(.bottom)
+                .scrollPosition($youScrollPosition)
+                .onAppear {
+                    scrollToNewestDayIfLarge(proxy: proxy)
+                }
+                .task(id: youDays.last?.id) {
+                    await Task.yield()
+                    guard !Task.isCancelled, !isUserDraggingScroll else { return }
+                    scrollToNewestDayIfLarge(proxy: proxy)
+                }
+                .onChange(of: mode) { _, _ in
+                    guard youScrubber.progress > 0.9 || youScrubber.maxOffsetY <= 24 else { return }
+                    scrollToNewestDayIfLarge(proxy: proxy)
+                }
+                .onScrollPhaseChange { _, newPhase in
+                    let active = (newPhase != .idle)
+                    isScrollActive = active
+                    ScrollPacing.setActive(active)
+                    isUserDraggingScroll = (newPhase == .interacting)
+                    if newPhase == .interacting {
+                        pinYouBottom = false
+                    } else {
+                        overscrollArmed = false
+                    }
+                }
+                .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
+                    let scrollable = max(0, geo.contentSize.height - geo.containerSize.height)
+                    let progress = scrollable > 24 ? max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / scrollable)) : 1
+                    let restingBottomOffset = max(
+                        -geo.contentInsets.top,
+                        geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
+                    )
+                    let bottomOverscroll = geo.contentOffset.y - restingBottomOffset
+                    return ScrollOffsetSnapshot(
+                        progress: progress,
+                        bottomOverscroll: bottomOverscroll,
+                        maxOffsetY: scrollable,
+                        contentHeight: geo.contentSize.height,
+                        containerHeight: geo.containerSize.height
+                    )
+                } action: { _, snap in
+                    youScrubber.maxOffsetY = snap.maxOffsetY
+                    if !youScrubber.isDragging {
+                        youScrubber.progress = snap.progress
+                    }
+                    if pinYouBottom && !isUserDraggingScroll && snap.bottomOverscroll < -1 {
+                        if youDays.count > 20 {
+                            scrollToNewestDayIfLarge(proxy: proxy)
+                        } else {
+                            var tx = Transaction()
+                            tx.disablesAnimations = true
+                            withTransaction(tx) { youScrollPosition.scrollTo(edge: .bottom) }
+                        }
+                    }
+                    handleBottomOverscroll(snap.bottomOverscroll)
+                }
+                .accessibilityIdentifier("timeline.scroll")
             }
-            .scrollIndicators(.hidden)
-            .defaultScrollAnchor(.bottom)
-            .scrollPosition($youScrollPosition)
-            .onScrollPhaseChange { _, newPhase in
-                ScrollPacing.setActive(newPhase != .idle)
-                isUserDraggingScroll = (newPhase == .interacting)
-                if newPhase == .interacting {
-                    pinYouBottom = false
-                } else {
-                    overscrollArmed = false
-                }
-            }
-            .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
-                let scrollable = max(0, geo.contentSize.height - geo.containerSize.height)
-                let progress = scrollable > 24 ? max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / scrollable)) : 1
-                let restingBottomOffset = max(
-                    -geo.contentInsets.top,
-                    geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
-                )
-                let bottomOverscroll = geo.contentOffset.y - restingBottomOffset
-                return ScrollOffsetSnapshot(
-                    progress: progress,
-                    bottomOverscroll: bottomOverscroll,
-                    maxOffsetY: scrollable,
-                    contentHeight: geo.contentSize.height,
-                    containerHeight: geo.containerSize.height
-                )
-            } action: { _, snap in
-                youScrubber.maxOffsetY = snap.maxOffsetY
-                if !youScrubber.isDragging {
-                    youScrubber.progress = snap.progress
-                }
-                if pinYouBottom && !isUserDraggingScroll && snap.bottomOverscroll < -1 {
-                    var tx = Transaction()
-                    tx.disablesAnimations = true
-                    withTransaction(tx) { youScrollPosition.scrollTo(edge: .bottom) }
-                }
-                handleBottomOverscroll(snap.bottomOverscroll)
-            }
-            .accessibilityIdentifier("timeline.scroll")
+        }
+    }
+
+    private func scrollToNewestDayIfLarge(proxy: ScrollViewProxy) {
+        guard youDays.count > 20, let lastID = youDays.last?.id else { return }
+        var tx = Transaction()
+        tx.disablesAnimations = true
+        withTransaction(tx) {
+            proxy.scrollTo(lastID, anchor: .bottom)
         }
     }
 
@@ -700,18 +732,42 @@ struct TimelineView: View {
                 items: grouped[day] ?? []
             )
         }
-        var monthMap: [Date: [TimelineDayBucket]] = [:]
-        for bucket in nextDays {
-            let comps = cal.dateComponents([.year, .month], from: bucket.id)
-            let monthStart = cal.date(from: comps) ?? bucket.id
-            monthMap[monthStart, default: []].append(bucket)
-        }
-        let nextMonths = monthMap.keys.sorted().map { m in
-            TimelineMonthBucket(id: m, days: monthMap[m] ?? [])
-        }
         youDays = nextDays
-        youMonths = nextMonths
         checkInByID = lookup
+        scheduleThumbnailWarmUp(days: nextDays)
+    }
+
+    /// Pre-warms cached 96px thumbnails newest-first in small idle slices so fast
+    /// scrolling across photo-heavy months never stalls on cold PNG decoding.
+    private func scheduleThumbnailWarmUp(days: [TimelineDayBucket]) {
+        thumbWarmTask?.cancel()
+        var targets: [(UUID, Data)] = []
+        for day in days.reversed() {
+            for item in day.items.reversed() {
+                if let data = item.thumbnailData, !data.isEmpty {
+                    targets.append((item.id, data))
+                }
+            }
+        }
+        guard !targets.isEmpty else { return }
+
+        thumbWarmTask = Task(priority: .utility) { @MainActor in
+            var idx = 0
+            while idx < targets.count {
+                guard !Task.isCancelled else { return }
+                if isScrollActive {
+                    try? await Task.sleep(for: .milliseconds(250))
+                    continue
+                }
+                let end = min(idx + 4, targets.count)
+                while idx < end {
+                    let (id, data) = targets[idx]
+                    _ = PhotoThumbnailCache.shared.image(id: id, data: data)
+                    idx += 1
+                }
+                await Task.yield()
+            }
+        }
     }
 
     private func rebuildFriendBuckets() {
@@ -853,7 +909,7 @@ private struct YouDaySection: View, Equatable {
                 let canvasSize = size * PhotoThumbnailCache.canvasScale
                 Image(uiImage: thumb)
                     .resizable()
-                    .interpolation(.high)
+                    .interpolation(.medium)
                     .frame(width: canvasSize, height: canvasSize)
                     .frame(width: size, height: size, alignment: .topLeading)
             } else {
