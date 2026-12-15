@@ -669,6 +669,45 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["No words, just the moment."].exists)
     }
 
+    /// Denied camera permission shows a quiet hint, disables shutter, and offers an Open Settings button.
+    func testCameraPermissionDeniedShowsSettingsLink() {
+        let app = launch(args: ["-inMemory", "-cameraDenied"])
+
+        let cameraButton = app.buttons["input.camera"]
+        XCTAssertTrue(cameraButton.waitForExistence(timeout: 5))
+        cameraButton.tap()
+
+        let hint = app.staticTexts["camera.hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 5), "Denied camera must show a quiet explanation")
+        XCTAssertTrue(hint.label.contains("Settings"), "Denied hint should mention Settings, got: \(hint.label)")
+
+        let settingsButton = app.buttons["camera.openSettings"]
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 3), "Denied camera must show an Open Settings button")
+        XCTAssertTrue(settingsButton.isHittable)
+
+        let shutter = app.buttons["camera.shutter"]
+        XCTAssertTrue(shutter.exists)
+        XCTAssertFalse(shutter.isEnabled, "Shutter must be disabled when camera permission is denied")
+
+        app.buttons["camera.close"].tap()
+        XCTAssertTrue(app.buttons["input.camera"].waitForExistence(timeout: 5))
+    }
+
+    /// Unsupported dual-camera hardware (e.g. simulator without fixtures) shows a clear hint without a Settings link.
+    func testCameraUnsupportedShowsHintWithoutSettingsLink() {
+        let app = launch(args: ["-inMemory"])
+
+        let cameraButton = app.buttons["input.camera"]
+        XCTAssertTrue(cameraButton.waitForExistence(timeout: 5))
+        cameraButton.tap()
+
+        let hint = app.staticTexts["camera.hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 5), "Unsupported multi-cam must show a clear message")
+        XCTAssertTrue(hint.label.contains("Both cameras"), "Unsupported hint should mention both cameras, got: \(hint.label)")
+        XCTAssertFalse(app.buttons["camera.openSettings"].exists, "Unsupported hardware should not show a Settings link")
+        XCTAssertFalse(app.buttons["camera.shutter"].isEnabled, "Shutter must be disabled when multi-cam is unsupported")
+    }
+
     /// Measures scrolling & deceleration smoothness across 2,000 seeded dots.
     func testScroll2000DotsPerformance() {
         let app = launch(args: ["-inMemory", "-seed", "2000", "-openTimeline"])
