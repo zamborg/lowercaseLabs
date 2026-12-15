@@ -137,7 +137,11 @@ enum PhotoFixtureImages {
             guard generation == session else { return }
             await source.stop()
             state = .failed
-            hintMessage = "Couldn't take both photos. Try again."
+            hintMessage = switch error as? PhotoCaptureError {
+            case .frontCameraStalled: "The front camera didn't respond. Try again."
+            case .backCameraStalled: "The back camera didn't respond. Try again."
+            default: "Couldn't take both photos. Try again."
+            }
         }
     }
     func retake() async { await stop(); photo = nil; await start() }
