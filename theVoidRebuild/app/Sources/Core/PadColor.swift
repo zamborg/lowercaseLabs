@@ -86,15 +86,18 @@ enum PadColor {
 
     static func color(_ p: PadPoint) -> Color { lab(p).color }
 
-    /// The colour stops of a dot: the thumb position first, then each picked word
-    /// whose pad position is far enough (> 0.45) from every stop already taken.
-    /// One stop = a flat dot; several = a smooth gradient (never slices).
-    static func stops(point: PadPoint, words: [String]) -> [OKLab] {
-        var pts = [point]
-        for w in words {
-            guard let wp = Feelings.position(of: w) else { continue }
-            if pts.allSatisfy({ $0.distance(to: wp) > 0.45 }) { pts.append(wp) }
+    /// Chosen words in pick order, with the prototype's 0.45 distance dedup.
+    /// No chosen word means one quiet neutral stop; the thumb never contributes.
+    static func stops(words: [String]) -> [OKLab] {
+        var points: [PadPoint] = []
+        for word in words {
+            guard let point = Feelings.position(of: word),
+                  points.allSatisfy({ $0.distance(to: point) > 0.45 }) else { continue }
+            points.append(point)
         }
-        return pts.map(lab)
+        return points.isEmpty ? [neutral] : points.map(lab)
     }
+
+    /// Source compatibility while UI switches to the tag-only signature.
+    static func stops(point: PadPoint, words: [String]) -> [OKLab] { stops(words: words) }
 }

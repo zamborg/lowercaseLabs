@@ -139,6 +139,7 @@ final class Engine {
         do {
             let entries = try container.mainContext.fetch(FetchDescriptor<CheckIn>(predicate: #Predicate { $0.isShared }))
             let shared = entries.compactMap { SharedDotPayload.shared($0) }
+            await friendSync.migrateColors(shared: shared)
             let snapshot = try await friendSync.refresh(shared: shared, displayName: displayName)
             friends = snapshot.friends
             friendDots = snapshot.dots
