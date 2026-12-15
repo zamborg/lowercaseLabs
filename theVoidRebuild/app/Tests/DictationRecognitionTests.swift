@@ -1,3 +1,4 @@
+#if DEBUG // uses DEBUG-only test hooks on DictationController/AudioThread; unit tests run in Debug
 import XCTest
 import Speech
 @testable import TheVoid
@@ -51,10 +52,13 @@ final class DictationRecognitionTests: XCTestCase {
             for candidate in candidates {
                 guard let recognizer = SFSpeechRecognizer(locale: candidate), recognizer.isAvailable else { continue }
                 recognizer.supportsOnDeviceRecognition = false
-                print("DICTATION_SERVER_LOCALE \(candidate.identifier) local=\(recognizer.supportsOnDeviceRecognition)")
-                if !recognizer.supportsOnDeviceRecognition { selected = candidate; break }
+                // Same condition the controller checks after disabling local recognition. On the
+                // simulator the server recognizer reports unavailable until something (e.g. the
+                // keyboard) has woken dictation; the calm launch no longer opens the keyboard.
+                print("DICTATION_SERVER_LOCALE \(candidate.identifier) local=\(recognizer.supportsOnDeviceRecognition) serverAvailable=\(recognizer.isAvailable)")
+                if !recognizer.supportsOnDeviceRecognition, recognizer.isAvailable { selected = candidate; break }
             }
-            guard let selected else { throw XCTSkip("Simulator insists on broken local assets for every English locale; server route not verified") }
+            guard let selected else { throw XCTSkip("Simulator offers no available server-only English recognizer (broken local assets, or server unavailable before dictation is woken); server route not verified") }
             locale = selected
         }
         // Apple's servers occasionally end a session early (seen: kAFAssistantErrorDomain 209
@@ -71,10 +75,13 @@ final class DictationRecognitionTests: XCTestCase {
         // The simulator can swap its broken local asset (mini.json, kLSRErrorDomain 300) under a
         // server-mode locale mid-run; a recognizer restart then goes local and fails. That run
         // has no working recognizer, so it is not evidence either way. Any other failure fails.
+        // Also seen on one simulator: the local speech service refusing to start at all
+        // (kAFAssistantErrorDomain 1101) before a single update. Same verdict: no evidence.
+        let simulatorServiceError = AudioThread.debugLastRecognizerError.withLock({ $0 })
         if server, controller.hintMessage != nil,
-           AudioThread.debugLastRecognizerError.withLock({ $0 }) == "kLSRErrorDomain#300" {
-            print("DICTATION_ASR fixture=\(fixture) ENVIRONMENT-INVALID updates=\(updates) (simulator local asset kLSR 300 mid-run)")
-            throw XCTSkip("Simulator swapped in its broken local recognizer mid-run (kLSRErrorDomain 300); server route not verified this run; not a pass")
+           simulatorServiceError == "kLSRErrorDomain#300" || (simulatorServiceError == "kAFAssistantErrorDomain#1101" && updates == 0) {
+            print("DICTATION_ASR fixture=\(fixture) ENVIRONMENT-INVALID updates=\(updates) error=\(simulatorServiceError ?? "none")")
+            throw XCTSkip("Simulator speech service failed (\(simulatorServiceError ?? "")); server route not verified this run; not a pass")
         }
         #endif
         print("DICTATION_ASR fixture=\(fixture) recognizer=\(controller.recognizerUsed ?? "none") updates=\(updates) hint=\(controller.hintMessage ?? "none") text=\(text)")
@@ -157,3 +164,4 @@ private final class DictationControlResult: @unchecked Sendable {
 private func makeControlHandler(_ state: DictationControlResult, _ done: XCTestExpectation) -> (SFSpeechRecognitionResult?, Error?) -> Void {
     { result, error in state.update(result, error: error, done: done) }
 }
+#endif

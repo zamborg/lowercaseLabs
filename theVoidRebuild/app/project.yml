@@ -31,6 +31,7 @@ targets:
         UIBackgroundModes: [remote-notification]
         UILaunchScreen: {UIColorName: "", UIImageName: ""}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSCameraUsageDescription: The Void captures both cameras for a check-in. Photos stay in your private journal.
         NSMicrophoneUsageDescription: The Void turns your voice into text on this device. Audio is never stored.
         NSSpeechRecognitionUsageDescription: The Void transcribes your check-ins on this device.
     scheme:

@@ -5,10 +5,11 @@ import OSLog
 struct EngineLaunchOptions {
     let inMemory: Bool
     /// Fixtures cannot touch a real store or account, even if -inMemory was omitted.
-    var isolated: Bool { inMemory || seedRequested || seedFriends }
+    var isolated: Bool { inMemory || seedRequested || seedFriends || photoFixtures }
     private let seedRequested: Bool
     let seedCount: Int?
     let seedFriends: Bool
+    let photoFixtures: Bool
     let noClassifier: Bool
     let openTimeline: Bool
 
@@ -16,6 +17,7 @@ struct EngineLaunchOptions {
         seedRequested = arguments.contains("-seed")
         inMemory = arguments.contains("-inMemory")
         seedFriends = arguments.contains("-seedFriends")
+        photoFixtures = arguments.contains("-photoFixtures")
         noClassifier = arguments.contains("-noClassifier")
         openTimeline = arguments.contains("-openTimeline")
         if let index = arguments.firstIndex(of: "-seed"), arguments.indices.contains(index + 1),
@@ -69,8 +71,17 @@ struct EngineLaunchOptions {
     // Fixed RNG and start of today give identical fixtures within each calendar day.
     static var referenceDate: Date { Calendar.current.startOfDay(for: Date()) }
 
+    private static var preparedSeedPhotos: CheckInPhotos?
+    private static func seedPhotos() throws -> CheckInPhotos {
+        if let preparedSeedPhotos { return preparedSeedPhotos }
+        let photos = try PhotoImageProcessor.prepare(PhotoFixtureImages.load())
+        preparedSeedPhotos = photos
+        return photos
+    }
+
     static func seed(count: Int, into context: ModelContext) throws {
         guard try context.fetchCount(FetchDescriptor<CheckIn>()) == 0 else { return }
+        let photos = count > 0 ? try seedPhotos() : nil
         var random = FixedRandom(state: 0x564f4944)
         for index in 0..<count {
             let word = Feelings.all[Int(random.next() % UInt64(Feelings.all.count))]
@@ -78,10 +89,12 @@ struct EngineLaunchOptions {
             let anchor = referenceDate
             let words = index % 5 < 2 ? [word.name, Feelings.all.first { $0.point.quadrant != word.point.quadrant && $0.point.distance(to: word.point) > 0.7 }!.name] : (index % 3 == 0 ? [] : [word.name])
             let id = UUID(uuidString: String(format: "00000000-0000-4000-8000-%012x", index + 1))!
-            context.insert(CheckIn(id: id, createdAt: anchor.addingTimeInterval(-offset),
+            let entry = CheckIn(id: id, createdAt: anchor.addingTimeInterval(-offset),
                 text: index % 4 == 0 ? "" : "A moment feeling \(word.name).",
                 energy: word.point.energy, pleasantness: word.point.pleasantness,
-                words: words, isShared: index % 5 == 0))
+                words: words, isShared: index % 5 == 0)
+            if index % 4 == 0, let photos { entry.attachPhotos(photos) }
+            context.insert(entry)
         }
         try context.save()
     }
@@ -96,7 +109,7 @@ struct EngineLaunchOptions {
             let hoursBack = index < 12 ? index : Int(random.next() % (24 * 90))
             let hour = referenceDate.addingTimeInterval(-Double(hoursBack) * 3600)
             dots.append(FriendDot(id: "fixture-dot-\(index)", friendID: friends[index % friends.count].id,
-                             hour: hour, colors: PadColor.stops(point: word.point, words: index % 5 < 2 ? [Feelings.all.first { $0.point.quadrant != word.point.quadrant && $0.point.distance(to: word.point) > 0.7 }!.name] : [])))
+                             hour: hour, colors: PadColor.stops(words: index % 5 < 2 ? [word.name, Feelings.all.first { $0.point.quadrant != word.point.quadrant && $0.point.distance(to: word.point) > 0.7 }!.name] : [word.name])))
         }
         dots.sort { $0.hour == $1.hour ? $0.id < $1.id : $0.hour < $1.hour }
         return (friends, dots)

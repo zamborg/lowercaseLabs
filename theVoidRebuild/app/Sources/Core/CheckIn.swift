@@ -21,6 +21,11 @@ final class CheckIn {
     /// True when the thumb position the user saved started from the classifier's suggestion.
     var mlSuggested: Bool = false
 
+    @Attribute(.externalStorage) var backPhotoData: Data? = nil
+    @Attribute(.externalStorage) var frontPhotoData: Data? = nil
+    var photoThumbnailData: Data? = nil
+    var hasPhotos: Bool { photoThumbnailData != nil }
+
     init(id: UUID = UUID(), createdAt: Date = Date(), text: String = "",
          energy: Double = 0, pleasantness: Double = 0, words: [String] = [],
          isShared: Bool = false, mlSuggested: Bool = false) {
@@ -38,7 +43,7 @@ final class CheckIn {
 
     /// The colours this check-in's dot is drawn with. This is also exactly what a
     /// `SharedDot` carries to friends: colours only, never text or words.
-    var dotColors: [OKLab] { PadColor.stops(point: point, words: words) }
+    var dotColors: [OKLab] { PadColor.stops(words: words) }
 }
 
 extension Double {

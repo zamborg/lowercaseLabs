@@ -6,6 +6,7 @@ import SwiftUI
 struct RootView: View {
     private enum Screen: Equatable {
         case input
+        case camera
         case tag
         case timeline
     }
@@ -23,6 +24,8 @@ struct RootView: View {
 
     @State private var screen: Screen = ProcessInfo.processInfo.arguments.contains("-openTimeline") ? .timeline : .input
     @State private var draftText: String = ""
+    @State private var capturedPhotos: CapturedPhotoPair?
+    @State private var isSavingPhoto = false
     @State private var editingCheckIn: CheckIn?
     @State private var inputFocusNonce: Int = 0
     @State private var newlySavedID: UUID?
@@ -51,7 +54,14 @@ struct RootView: View {
                     text: $draftText,
                     isEditing: editingCheckIn != nil,
                     focusNonce: inputFocusNonce,
+                    autoFocus: editingCheckIn != nil,
                     onInputReady: warmClassifierIfNeeded,
+                    onOpenCamera: {
+                        warmClassifierIfNeeded()
+                        withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+                            screen = .camera
+                        }
+                    },
                     onDone: {
                         warmClassifierIfNeeded()
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
@@ -60,8 +70,25 @@ struct RootView: View {
                     },
                     onOpenTimeline: {
                         editingCheckIn = nil
+                        capturedPhotos = nil
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
                             screen = .timeline
+                        }
+                    }
+                )
+            case .camera:
+                PhotoCaptureView(
+                    controller: makePhotoCaptureController(),
+                    caption: draftText,
+                    onClose: {
+                        withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+                            screen = .input
+                        }
+                    },
+                    onKeep: { pair in
+                        capturedPhotos = pair
+                        withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+                            screen = .tag
                         }
                     }
                 )
@@ -72,10 +99,18 @@ struct RootView: View {
                     initialPoint: editingCheckIn?.point ?? .center,
                     initialWords: editingCheckIn?.words ?? [],
                     initialShared: editingCheckIn?.isShared,
+                    capturedPhotos: capturedPhotos,
                     onBack: {
-                        inputFocusNonce += 1
-                        withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                            screen = .input
+                        if capturedPhotos != nil {
+                            capturedPhotos = nil
+                            withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+                                screen = .camera
+                            }
+                        } else {
+                            inputFocusNonce += 1
+                            withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+                                screen = .input
+                            }
                         }
                     },
                     onSave: { point, words, isShared, mlSuggested in
@@ -103,17 +138,27 @@ struct RootView: View {
             }
         }
         .sheet(item: $selectedCheckIn) { checkIn in
-            CheckInDetailSheet(
-                checkIn: checkIn,
-                onEdit: {
-                    selectedCheckIn = nil
-                    startEditing(checkIn)
-                },
-                onDelete: {
-                    selectedCheckIn = nil
-                    scheduleDelete(checkIn)
-                }
-            )
+            if checkIn.hasPhotos {
+                PhotoDetailSheet(
+                    checkIn: checkIn,
+                    onDelete: {
+                        selectedCheckIn = nil
+                        scheduleDelete(checkIn)
+                    }
+                )
+            } else {
+                CheckInDetailSheet(
+                    checkIn: checkIn,
+                    onEdit: {
+                        selectedCheckIn = nil
+                        startEditing(checkIn)
+                    },
+                    onDelete: {
+                        selectedCheckIn = nil
+                        scheduleDelete(checkIn)
+                    }
+                )
+            }
         }
         .sheet(item: $selectedFriendDot) { item in
             FriendDotDetailSheet(dot: item.dot, displayName: item.displayName)
@@ -128,6 +173,24 @@ struct RootView: View {
         }
     }
 
+    private func makePhotoCaptureController() -> PhotoCaptureController {
+        if ProcessInfo.processInfo.arguments.contains("-cameraDenied") {
+            return PhotoCaptureController(
+                source: LivePhotoCaptureSource(),
+                authorization: { .denied },
+                supportsMultiCam: { true }
+            )
+        }
+        if ProcessInfo.processInfo.arguments.contains("-cameraUnsupported") {
+            return PhotoCaptureController(
+                source: LivePhotoCaptureSource(),
+                authorization: { .authorized },
+                supportsMultiCam: { false }
+            )
+        }
+        return PhotoCaptureController()
+    }
+
     private func warmClassifierIfNeeded() {
         guard !warmedClassifier else { return }
         warmedClassifier = true
@@ -136,9 +199,10 @@ struct RootView: View {
 
     // MARK: - Navigation Actions
 
-    /// Opens a fresh, empty check-in input with the keyboard up (never pre-filled or an edit draft).
+    /// Opens a fresh, empty, unfocused check-in input (calm launch; never pre-filled or an edit draft).
     private func openFreshInput() {
         editingCheckIn = nil
+        capturedPhotos = nil
         draftText = ""
         inputFocusNonce += 1
         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
@@ -148,6 +212,7 @@ struct RootView: View {
 
     private func startEditing(_ checkIn: CheckIn) {
         editingCheckIn = checkIn
+        capturedPhotos = nil
         draftText = checkIn.text
         inputFocusNonce += 1
         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
@@ -156,6 +221,40 @@ struct RootView: View {
     }
 
     private func commitSave(point: PadPoint, words: [String], isShared: Bool, mlSuggested: Bool) {
+        if let pair = capturedPhotos, editingCheckIn == nil {
+            guard !isSavingPhoto else { return }
+            isSavingPhoto = true
+            let textToSave = draftText
+            Task { @MainActor in
+                defer { isSavingPhoto = false }
+                let prepared = try? await CheckInPhotos.prepare(pair)
+                let checkIn = CheckIn(
+                    text: textToSave,
+                    energy: point.energy,
+                    pleasantness: point.pleasantness,
+                    words: words,
+                    isShared: isShared,
+                    mlSuggested: mlSuggested
+                )
+                if let prepared {
+                    checkIn.attachPhotos(prepared)
+                }
+                modelContext.insert(checkIn)
+                try? modelContext.save()
+                engine.didSave(checkIn)
+
+                newlySavedID = checkIn.id
+                editingCheckIn = nil
+                capturedPhotos = nil
+                draftText = ""
+                timelineRevision += 1
+                withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+                    screen = .timeline
+                }
+            }
+            return
+        }
+
         let saved: CheckIn
         if let existing = editingCheckIn {
             existing.text = draftText
@@ -181,6 +280,7 @@ struct RootView: View {
 
         newlySavedID = saved.id
         editingCheckIn = nil
+        capturedPhotos = nil
         draftText = ""
         timelineRevision += 1
         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
@@ -216,6 +316,7 @@ struct RootView: View {
         pendingDeleteCheckIn = nil
         modelContext.delete(target)
         try? modelContext.save()
+        PhotoThumbnailCache.shared.remove(id: deletedID)
         engine.didDelete(id: deletedID)
         timelineRevision += 1
     }

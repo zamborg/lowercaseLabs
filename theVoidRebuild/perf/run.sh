@@ -11,7 +11,7 @@ mkdir -p "$OUT"
 xcodegen generate >/dev/null || exit 1
 xcodebuild build-for-testing -project TheVoid.xcodeproj -scheme TheVoid -configuration "$CONFIG" \
   -destination "id=$ID" -derivedDataPath "build/perf-$CONFIG" CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES ONLY_ACTIVE_ARCH=YES \
-  -skipMacroValidation -skipPackagePluginValidation > "$OUT/build.log" 2>&1 || { rg 'error:' "$OUT/build.log"; exit 1; }
+  -skipMacroValidation -skipPackagePluginValidation > "$OUT/build.log" 2>&1 || { grep -E 'error:' "$OUT/build.log"; exit 1; }
 python3 ../perf/direct-launch.py --app "build/perf-$CONFIG/Build/Products/$CONFIG-iphonesimulator/TheVoid.app" --out "$OUT/direct" --sim "$SIM" > "$OUT/direct.log" 2>&1
 DIRECT=$?
 CONTROL=0
@@ -26,19 +26,19 @@ python3 ../perf/watch-phases.py --sim-id "$ID" --out "$OUT/xcui-phases" > "$OUT/
 WATCHER=$!
 xcodebuild test-without-building -project TheVoid.xcodeproj -scheme TheVoid -configuration "$CONFIG" \
   -destination "id=$ID" -derivedDataPath "build/perf-$CONFIG" -parallel-testing-enabled NO \
-  -only-testing:TheVoidUITests/PerfTests/testLaunchToType -resultBundlePath "$OUT/launch.xcresult" > "$OUT/launch.log" 2>&1
+  -only-testing:TheVoidUITests/PerfTests/testLaunchToReadyScreen -resultBundlePath "$OUT/launch.xcresult" > "$OUT/launch.log" 2>&1
 LAUNCH=$?
 kill "$WATCHER" 2>/dev/null; wait "$WATCHER" 2>/dev/null
 SCROLL_STARTED=$(python3 -c 'import time; print(time.time())')
 xcodebuild test-without-building -project TheVoid.xcodeproj -scheme TheVoid -configuration "$CONFIG" \
   -destination "id=$ID" -derivedDataPath "build/perf-$CONFIG" -parallel-testing-enabled NO \
-  -only-testing:TheVoidUITests/PerfTests -skip-testing:TheVoidUITests/PerfTests/testLaunchToType \
+  -only-testing:TheVoidUITests/PerfTests -skip-testing:TheVoidUITests/PerfTests/testLaunchToReadyScreen \
   -resultBundlePath "$OUT/scroll-classifier.xcresult" > "$OUT/scroll-classifier.log" 2>&1
 SCROLL=$?
 xcrun xcresulttool get test-results metrics --path "$OUT/launch.xcresult" > "$OUT/launch-metrics.json"
 xcrun xcresulttool get test-results metrics --path "$OUT/scroll-classifier.xcresult" > "$OUT/scroll-metrics.json"
 xcrun xcresulttool export attachments --path "$OUT/scroll-classifier.xcresult" --output-path "$OUT/attachments" >/dev/null
-rg 'LAUNCH_EVIDENCE|SCROLL_EVIDENCE|measured|Test Case.*(passed|failed)|error: -' "$OUT/launch.log" "$OUT/scroll-classifier.log"
+grep -E 'LAUNCH_EVIDENCE|SCROLL_EVIDENCE|measured|Test Case.*(passed|failed)|error: -' "$OUT/launch.log" "$OUT/scroll-classifier.log"
 python3 ../perf/collect-pacing.py --sim-id "$ID" --out "$OUT/pacing" --since "$SCROLL_STARTED" > "$OUT/pacing.log" 2>&1
 PACING=$?
 cat "$OUT/pacing.log"

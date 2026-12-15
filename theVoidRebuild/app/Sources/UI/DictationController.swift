@@ -102,7 +102,11 @@ import UIKit
                 guard self.valid(session) else { return }
                 self.stop() // Empty/silent files have a finite end, just like a mic stop.
             } catch is CancellationError { }
-            catch { if self.valid(session) { self.fail("Couldn't start dictation. Your words are kept. Try again.") } }
+            catch {
+                #if DEBUG
+                print("DICTATION_START_ERROR \(error)")
+                #endif
+                if self.valid(session) { self.fail("Couldn't start dictation. Your words are kept. Try again.") } }
         }
     }
 

@@ -13,6 +13,46 @@ final class FlowTests: XCTestCase {
         return app
     }
 
+    /// Calm launch (VOID-FIX3): launch and the timeline's + fresh check-in open unfocused with
+    /// no keyboard and with mic, camera, and Done hittable; tapping the text field focuses it.
+    func testCalmLaunchAndFreshCheckInStayUnfocusedUntilFieldTapped() {
+        let app = launch(args: ["-inMemory", "-seed", "6"])
+
+        let input = app.textViews["input.text"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+
+        let unfocused = NSPredicate(format: "hasKeyboardFocus == false")
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Calm launch must not open the keyboard")
+        XCTAssertTrue(unfocused.evaluate(with: input), "Calm launch must not focus input.text")
+        XCTAssertTrue(app.buttons["input.mic"].isHittable, "Mic button must be hittable on calm launch")
+        XCTAssertTrue(app.buttons["input.camera"].isHittable, "Camera button must be hittable on calm launch")
+        XCTAssertTrue(app.buttons["input.done"].isHittable, "Done button must be hittable on calm launch")
+
+        // Go to timeline, then tap + for a fresh check-in: must also stay unfocused with no keyboard.
+        app.buttons["input.toTimeline"].tap()
+        XCTAssertTrue(app.scrollViews["timeline.scroll"].waitForExistence(timeout: 5))
+        app.buttons["timeline.new"].tap()
+
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Timeline + must not open the keyboard")
+        XCTAssertTrue(unfocused.evaluate(with: input), "Timeline + must not focus input.text")
+        XCTAssertTrue(app.buttons["input.mic"].isHittable)
+        XCTAssertTrue(app.buttons["input.camera"].isHittable)
+        XCTAssertTrue(app.buttons["input.done"].isHittable)
+
+        // Tapping the text area focuses it, opens the keyboard, and lets the user type.
+        input.tap()
+        let focusExp = XCTNSPredicateExpectation(predicate: focused, object: input)
+        XCTAssertEqual(XCTWaiter.wait(for: [focusExp], timeout: 3), .completed, "Tapping input.text must focus it")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Tapping input.text must open the keyboard")
+        input.typeText("Calm note")
+        XCTAssertEqual(input.value as? String, "Calm note")
+    }
+
     /// TestFlight 2612140941 crashed on tapping the mic. Tap it, allow access, let it
     /// listen, and the app must still be in the foreground with the field intact.
     func testDictationTapNeverCrashes() {
@@ -20,6 +60,7 @@ final class FlowTests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let textView = app.textViews["input.text"]
         XCTAssertTrue(textView.waitForExistence(timeout: 5))
+        textView.tap()
         textView.typeText("Before dictation")
         app.buttons["input.mic"].tap()
         for _ in 0..<2 {   // microphone, then speech recognition, if the system asks
@@ -42,7 +83,8 @@ final class FlowTests: XCTestCase {
 
         let textView = app.textViews["input.text"]
         XCTAssertTrue(textView.waitForExistence(timeout: 5))
-        // Cursor should already be in the field without needing an extra tap.
+        // Calm launch: tap the field to open the keyboard and type.
+        textView.tap()
         textView.typeText("Quiet afternoon walk")
 
         let doneButton = app.buttons["input.done"]
@@ -76,15 +118,17 @@ final class FlowTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(dots.count, 1)
     }
 
-    /// Binding requirement from Zubin:
-    /// Timeline -> one tap (timeline.new) -> fresh, empty, focused input (never stale/edit draft).
-    func testTimelineNewOpensEmptyFocusedInput() {
+    /// Binding requirement from Zubin (updated in VOID-FIX3):
+    /// Timeline -> one tap (timeline.new) -> fresh, empty, unfocused input (never stale/edit draft, no keyboard until tapped).
+    func testTimelineNewOpensEmptyUnfocusedInput() {
         let app = launch(args: ["-inMemory", "-seed", "12", "-openTimeline"])
         XCTAssertTrue(app.scrollViews["timeline.scroll"].waitForExistence(timeout: 5))
 
-        // First open an existing dot into Edit mode and cancel back to timeline
+        // First open an existing text dot into Edit mode and cancel back to timeline
         // to prove timeline.new never resurrects a stale edit draft.
-        let dots = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dot.'"))
+        let dots = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'dot.' AND label == 'Check-in dot'")
+        )
         XCTAssertTrue(dots.firstMatch.waitForExistence(timeout: 5))
         dots.element(boundBy: dots.count - 1).tap()
 
@@ -96,7 +140,7 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(editInput.waitForExistence(timeout: 5))
         app.buttons["input.toTimeline"].tap()
 
-        // Now from the timeline, ONE tap on timeline.new must open a blank, focused input.
+        // Now from the timeline, ONE tap on timeline.new must open a blank, unfocused input.
         let newButton = app.buttons["timeline.new"]
         XCTAssertTrue(newButton.waitForExistence(timeout: 5))
         newButton.tap()
@@ -105,8 +149,10 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(freshInput.waitForExistence(timeout: 5))
         let existingValue = (freshInput.value as? String) ?? ""
         XCTAssertTrue(existingValue.isEmpty, "Expected fresh empty input, got: '\(existingValue)'")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Fresh check-in from + must not open keyboard automatically")
 
-        // Verify keyboard focus by typing immediately without tapping the field first.
+        // Tap the field to focus and type.
+        freshInput.tap()
         freshInput.typeText("Fresh thought")
         XCTAssertEqual(freshInput.value as? String, "Fresh thought")
     }
@@ -117,6 +163,7 @@ final class FlowTests: XCTestCase {
 
         let input = app.textViews["input.text"]
         XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
         input.typeText("Original note")
         app.buttons["input.done"].tap()
         XCTAssertTrue(app.otherElements["tag.pad"].waitForExistence(timeout: 5))
@@ -151,6 +198,7 @@ final class FlowTests: XCTestCase {
 
         let input = app.textViews["input.text"]
         XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
         input.typeText("Ephemeral thought")
         app.buttons["input.done"].tap()
         XCTAssertTrue(app.otherElements["tag.pad"].waitForExistence(timeout: 5))
@@ -192,6 +240,7 @@ final class FlowTests: XCTestCase {
 
         let input = app.textViews["input.text"]
         XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
         input.typeText("Overwhelmed and jittery before the demo")
         app.buttons["input.done"].tap()
 
@@ -497,7 +546,7 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.textViews["input.text"].exists)
     }
 
-    /// Verifies -measureLaunch exposes process-start-to-keyboard-ready milliseconds on input.text.
+    /// Verifies -measureLaunch exposes process-start-to-ready-screen milliseconds on input.text.
     func testMeasureLaunchExposesTiming() {
         let app = launch(args: ["-inMemory", "-measureLaunch"])
         let input = app.textViews["input.text"]
@@ -505,6 +554,161 @@ final class FlowTests: XCTestCase {
         let readyPredicate = NSPredicate(format: "value BEGINSWITH 'launchReadyMS='")
         let exp = XCTNSPredicateExpectation(predicate: readyPredicate, object: input)
         XCTAssertEqual(XCTWaiter.wait(for: [exp], timeout: 5), .completed)
+    }
+
+    /// Photo check-in end-to-end with `-photoFixtures`:
+    /// camera button -> dual circles + swap -> shutter -> Retake -> shutter -> Keep
+    /// -> Tag screen with photo preview -> Save -> photo dot in Rows & Time-of-day
+    /// -> tap -> PhotoDetailSheet with both photos, swap, empty caption, and Delete.
+    func testPhotoCheckInFixtureFlow() {
+        let app = launch(args: ["-inMemory", "-photoFixtures", "-noClassifier"])
+
+        let cameraButton = app.buttons["input.camera"]
+        XCTAssertTrue(cameraButton.waitForExistence(timeout: 5))
+        cameraButton.tap()
+
+        let shutter = app.buttons["camera.shutter"]
+        XCTAssertTrue(shutter.waitForExistence(timeout: 5), "Camera button must open dual-camera capture screen")
+        XCTAssertTrue(app.buttons["camera.close"].exists)
+        XCTAssertTrue(app.staticTexts["Both cameras"].exists)
+
+        let swap = app.buttons["camera.swap"]
+        XCTAssertTrue(swap.waitForExistence(timeout: 3), "Small front camera circle must be tappable to swap")
+        XCTAssertEqual(swap.value as? String, "default")
+        swap.tap()
+        XCTAssertEqual(swap.value as? String, "swapped")
+        swap.tap()
+        XCTAssertEqual(swap.value as? String, "default")
+
+        // Take shot -> Retake -> returns to live shutter
+        shutter.tap()
+        let retake = app.buttons["camera.retake"]
+        let keep = app.buttons["camera.keep"]
+        XCTAssertTrue(retake.waitForExistence(timeout: 5), "Captured shot must offer Retake")
+        XCTAssertTrue(keep.exists, "Captured shot must offer Keep")
+        XCTAssertTrue(app.staticTexts["Keep this one?"].exists)
+
+        retake.tap()
+        XCTAssertTrue(shutter.waitForExistence(timeout: 5), "Retake must return to live shutter")
+
+        // Take shot -> Keep -> Tag screen with photo preview
+        shutter.tap()
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+
+        XCTAssertTrue(app.otherElements["tag.pad"].waitForExistence(timeout: 5), "Keep must navigate to Tag screen")
+        XCTAssertTrue(app.otherElements["tag.photoPreview"].waitForExistence(timeout: 3), "Tag screen must show the captured photo pair")
+        XCTAssertEqual(app.switches["tag.share"].value as? String, "0")
+
+        let wordButtons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tag.word.'"))
+        XCTAssertGreaterThanOrEqual(wordButtons.count, 5)
+        wordButtons.element(boundBy: 0).tap()
+        app.buttons["tag.save"].tap()
+
+        // Timeline Rows: photo dot appears and is hittable
+        XCTAssertTrue(app.scrollViews["timeline.scroll"].waitForExistence(timeout: 5))
+        let photoDot = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'dot.' AND label == 'Photo check-in dot'")
+        ).firstMatch
+        XCTAssertTrue(photoDot.waitForExistence(timeout: 5), "Saved photo check-in must appear in Timeline Rows")
+        XCTAssertTrue(photoDot.isHittable)
+
+        // Timeline Time-of-day: photo dot also appears and is hittable
+        app.buttons["timeline.mode"].tap()
+        XCTAssertTrue(app.staticTexts["6 am"].waitForExistence(timeout: 3))
+        XCTAssertTrue(photoDot.waitForExistence(timeout: 5), "Saved photo check-in must appear in Timeline Time-of-day")
+        XCTAssertTrue(photoDot.isHittable)
+
+        // Tap photo dot -> PhotoDetailSheet with both photos, swap, caption, Delete
+        photoDot.tap()
+        XCTAssertTrue(app.otherElements["photoDetail.composite"].waitForExistence(timeout: 5), "Tapping photo dot must open photo detail sheet")
+        let detailSwap = app.buttons["photoDetail.swap"]
+        XCTAssertTrue(detailSwap.exists)
+        XCTAssertEqual(detailSwap.value as? String, "default")
+        detailSwap.tap()
+        XCTAssertEqual(detailSwap.value as? String, "swapped")
+        XCTAssertTrue(app.staticTexts["No words, just the moment."].exists)
+        XCTAssertTrue(app.staticTexts["Private, stays on this phone"].exists)
+        XCTAssertFalse(app.buttons["detail.edit"].exists, "Photo detail sheet matches prototype openPhoto (Delete only)")
+
+        let deleteButton = app.buttons["detail.delete"]
+        XCTAssertTrue(deleteButton.exists)
+        deleteButton.tap()
+        XCTAssertTrue(app.buttons["timeline.undoDelete"].waitForExistence(timeout: 5), "Deleting photo check-in must show undo toast")
+    }
+
+    /// Typed text on Input carries through Camera -> Tag -> PhotoDetailSheet.
+    func testPhotoCheckInWithCaptionCarriesTextThroughTagAndDetail() {
+        let app = launch(args: ["-inMemory", "-photoFixtures", "-noClassifier"])
+
+        let input = app.textViews["input.text"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        input.typeText("Golden hour coffee")
+
+        app.buttons["input.camera"].tap()
+        let shutter = app.buttons["camera.shutter"]
+        XCTAssertTrue(shutter.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Golden hour coffee"].waitForExistence(timeout: 3), "Typed text should appear on capture screen")
+
+        shutter.tap()
+        let keep = app.buttons["camera.keep"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+
+        XCTAssertTrue(app.otherElements["tag.photoPreview"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Golden hour coffee"].exists)
+        app.buttons["tag.save"].tap()
+
+        let photoDot = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'dot.' AND label == 'Photo check-in dot'")
+        ).firstMatch
+        XCTAssertTrue(photoDot.waitForExistence(timeout: 5))
+        photoDot.tap()
+
+        XCTAssertTrue(app.otherElements["photoDetail.composite"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Golden hour coffee"].exists)
+        XCTAssertFalse(app.staticTexts["No words, just the moment."].exists)
+    }
+
+    /// Denied camera permission shows a quiet hint, disables shutter, and offers an Open Settings button.
+    func testCameraPermissionDeniedShowsSettingsLink() {
+        let app = launch(args: ["-inMemory", "-cameraDenied"])
+
+        let cameraButton = app.buttons["input.camera"]
+        XCTAssertTrue(cameraButton.waitForExistence(timeout: 5))
+        cameraButton.tap()
+
+        let hint = app.staticTexts["camera.hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 5), "Denied camera must show a quiet explanation")
+        XCTAssertTrue(hint.label.contains("Settings"), "Denied hint should mention Settings, got: \(hint.label)")
+
+        let settingsButton = app.buttons["camera.openSettings"]
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 3), "Denied camera must show an Open Settings button")
+        XCTAssertTrue(settingsButton.isHittable)
+
+        let shutter = app.buttons["camera.shutter"]
+        XCTAssertTrue(shutter.exists)
+        XCTAssertFalse(shutter.isEnabled, "Shutter must be disabled when camera permission is denied")
+
+        app.buttons["camera.close"].tap()
+        XCTAssertTrue(app.buttons["input.camera"].waitForExistence(timeout: 5))
+    }
+
+    /// Unsupported dual-camera hardware (e.g. simulator without fixtures) shows a clear hint without a Settings link.
+    func testCameraUnsupportedShowsHintWithoutSettingsLink() {
+        // Pinned like -cameraDenied: the simulator's real camera permission varies by device state.
+        let app = launch(args: ["-inMemory", "-cameraUnsupported"])
+
+        let cameraButton = app.buttons["input.camera"]
+        XCTAssertTrue(cameraButton.waitForExistence(timeout: 5))
+        cameraButton.tap()
+
+        let hint = app.staticTexts["camera.hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 5), "Unsupported multi-cam must show a clear message")
+        XCTAssertTrue(hint.label.contains("Both cameras"), "Unsupported hint should mention both cameras, got: \(hint.label)")
+        XCTAssertFalse(app.buttons["camera.openSettings"].exists, "Unsupported hardware should not show a Settings link")
+        XCTAssertFalse(app.buttons["camera.shutter"].isEnabled, "Shutter must be disabled when multi-cam is unsupported")
     }
 
     /// Measures scrolling & deceleration smoothness across 2,000 seeded dots.

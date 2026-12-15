@@ -17,17 +17,23 @@ struct TimelineDotItem: Identifiable, Equatable {
     let id: UUID
     let stops: [OKLab]
     let timeFraction: CGFloat
+    /// Cached 96px precomposed two-circle thumbnail only; full photos are never loaded in timeline.
+    let thumbnailData: Data?
+
+    var hasPhotos: Bool { thumbnailData != nil }
+
+    static func == (lhs: TimelineDotItem, rhs: TimelineDotItem) -> Bool {
+        lhs.id == rhs.id &&
+        lhs.stops == rhs.stops &&
+        lhs.timeFraction == rhs.timeFraction &&
+        lhs.thumbnailData?.count == rhs.thumbnailData?.count
+    }
 }
 
 struct TimelineDayBucket: Identifiable, Equatable {
     let id: Date
     let label: String
     let items: [TimelineDotItem]
-}
-
-struct TimelineMonthBucket: Identifiable, Equatable {
-    let id: Date
-    let days: [TimelineDayBucket]
 }
 
 struct FriendTimelineRow: Identifiable, Equatable {
@@ -105,11 +111,10 @@ struct TimelineView: View {
         _mode = State(initialValue: initialMode)
     }
     @State private var youDays: [TimelineDayBucket] = []
-    @State private var youMonths: [TimelineMonthBucket] = []
     @State private var checkInByID: [UUID: CheckIn] = [:]
     @State private var friendDays: [FriendDayBucket] = []
 
-    @State private var youScrollPosition = ScrollPosition(edge: .bottom)
+    @State private var youScrollController = TimelineScrollController()
     @State private var friendsScrollPosition = ScrollPosition(edge: .bottom)
     @State private var youScrubber = ScrubberState()
     @State private var friendsScrubber = ScrubberState()
@@ -119,9 +124,9 @@ struct TimelineView: View {
     @State private var inviteShareItem: InviteShareItem?
     @State private var isUserDraggingScroll = false
     @State private var overscrollArmed = false
-    @State private var pinYouBottom = false
     @State private var pinFriendsBottom = false
     @State private var pinResetTask: Task<Void, Never>?
+    @State private var thumbWarmTask: Task<Void, Never>?
     @State private var pullHaptic = UIImpactFeedbackGenerator(style: .light)
 
     private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
@@ -145,7 +150,7 @@ struct TimelineView: View {
 
                     ZStack(alignment: .trailing) {
                         if segment == .you {
-                            youScrollView(contentWidth: contentWidth, trailingInset: horizontalInset + scrubberReserve)
+                            youScrollView
                         } else {
                             friendsScrollView(contentWidth: contentWidth, trailingInset: horizontalInset + scrubberReserve)
                         }
@@ -179,22 +184,29 @@ struct TimelineView: View {
             ScrollPacing.begin(mode: mode.rawValue)
         }
         .onDisappear {
+            thumbWarmTask?.cancel()
+            thumbWarmTask = nil
+            youScrollController.stopPacing()
             ScrollPacing.end()
         }
         .onChange(of: mode) { _, newMode in
             ScrollPacing.setMode(newMode.rawValue)
-            let anchorYou = youScrubber.progress > 0.9 || youScrubber.maxOffsetY <= 24
             let anchorFriends = friendsScrubber.progress > 0.9 || friendsScrubber.maxOffsetY <= 24
-            anchorBottomThroughTransition(you: anchorYou, friends: anchorFriends)
+            if anchorFriends {
+                anchorFriendsBottomThroughTransition()
+            }
         }
         .onChange(of: inviteError) { _, newError in
             guard newError != nil else { return }
-            anchorBottomThroughTransition(you: false, friends: true)
+            anchorFriendsBottomThroughTransition()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 ScrollPacing.begin(mode: mode.rawValue)
             } else {
+                thumbWarmTask?.cancel()
+                thumbWarmTask = nil
+                youScrollController.stopPacing()
                 ScrollPacing.end()
             }
         }
@@ -325,7 +337,7 @@ struct TimelineView: View {
     // MARK: - You Scroll View
 
     @ViewBuilder
-    private func youScrollView(contentWidth: CGFloat, trailingInset: CGFloat) -> some View {
+    private var youScrollView: some View {
         if youDays.isEmpty {
             ScrollView(.vertical) {
                 VStack(spacing: 8) {
@@ -340,74 +352,22 @@ struct TimelineView: View {
             .scrollIndicators(.hidden)
             .accessibilityIdentifier("timeline.scroll")
         } else {
-            ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(youMonths) { month in
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(month.days) { day in
-                                YouDaySection(
-                                    day: day,
-                                    mode: mode,
-                                    contentWidth: contentWidth,
-                                    palette: palette,
-                                    newlySavedID: newlySavedID,
-                                    onTapDot: { id in
-                                        if let checkIn = checkInByID[id] {
-                                            onSelectCheckIn(checkIn)
-                                        }
-                                    }
-                                )
-                                .equatable()
-                                .id(day.id)
-                            }
-                        }
+            RecycledTimelineScrollView(
+                days: youDays,
+                mode: mode,
+                palette: palette,
+                reduceMotion: reduceMotion,
+                newlySavedID: newlySavedID,
+                scrubber: youScrubber,
+                controller: youScrollController,
+                onTapDot: { id in
+                    if let checkIn = checkInByID[id] {
+                        onSelectCheckIn(checkIn)
                     }
-                }
-                .padding(.leading, 20)
-                .padding(.trailing, trailingInset)
-                .padding(.top, 8)
-                .padding(.bottom, 114)
-            }
-            .scrollIndicators(.hidden)
-            .defaultScrollAnchor(.bottom)
-            .scrollPosition($youScrollPosition)
-            .onScrollPhaseChange { _, newPhase in
-                ScrollPacing.setActive(newPhase != .idle)
-                isUserDraggingScroll = (newPhase == .interacting)
-                if newPhase == .interacting {
-                    pinYouBottom = false
-                } else {
-                    overscrollArmed = false
-                }
-            }
-            .onScrollGeometryChange(for: ScrollOffsetSnapshot.self) { geo in
-                let scrollable = max(0, geo.contentSize.height - geo.containerSize.height)
-                let progress = scrollable > 24 ? max(0, min(1, (geo.contentOffset.y + geo.contentInsets.top) / scrollable)) : 1
-                let restingBottomOffset = max(
-                    -geo.contentInsets.top,
-                    geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom
-                )
-                let bottomOverscroll = geo.contentOffset.y - restingBottomOffset
-                return ScrollOffsetSnapshot(
-                    progress: progress,
-                    bottomOverscroll: bottomOverscroll,
-                    maxOffsetY: scrollable,
-                    contentHeight: geo.contentSize.height,
-                    containerHeight: geo.containerSize.height
-                )
-            } action: { _, snap in
-                youScrubber.maxOffsetY = snap.maxOffsetY
-                if !youScrubber.isDragging {
-                    youScrubber.progress = snap.progress
-                }
-                if pinYouBottom && !isUserDraggingScroll && snap.bottomOverscroll < -1 {
-                    var tx = Transaction()
-                    tx.disablesAnimations = true
-                    withTransaction(tx) { youScrollPosition.scrollTo(edge: .bottom) }
-                }
-                handleBottomOverscroll(snap.bottomOverscroll)
-            }
-            .accessibilityIdentifier("timeline.scroll")
+                },
+                onOverscrollNewCheckIn: onNewCheckIn
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -563,7 +523,7 @@ struct TimelineView: View {
                     state: youScrubber,
                     palette: palette
                 ) { fraction, _ in
-                    youScrollPosition.scrollTo(y: fraction * youScrubber.maxOffsetY)
+                    youScrollController.scrollToFraction(fraction)
                 }
             }
         } else {
@@ -628,20 +588,17 @@ struct TimelineView: View {
 
     // MARK: - Bottom Overscroll Pull-Up Gesture
 
-    private func anchorBottomThroughTransition(you: Bool, friends: Bool) {
-        if you { pinYouBottom = true }
-        if friends { pinFriendsBottom = true }
+    private func anchorFriendsBottomThroughTransition() {
+        pinFriendsBottom = true
         var tx = Transaction()
         tx.disablesAnimations = true
         withTransaction(tx) {
-            if you { youScrollPosition.scrollTo(edge: .bottom) }
-            if friends { friendsScrollPosition.scrollTo(edge: .bottom) }
+            friendsScrollPosition.scrollTo(edge: .bottom)
         }
         pinResetTask?.cancel()
         pinResetTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
-            pinYouBottom = false
             pinFriendsBottom = false
         }
     }
@@ -679,7 +636,12 @@ struct TimelineView: View {
             let hourValue = Double(comps.hour ?? 12) + Double(comps.minute ?? 0) / 60.0
             let rawFrac = (hourValue - 6.0) / 18.0
             let clamped = CGFloat(min(0.97, max(0.03, rawFrac)))
-            let item = TimelineDotItem(id: c.id, stops: c.dotColors, timeFraction: clamped)
+            let item = TimelineDotItem(
+                id: c.id,
+                stops: PadColor.stops(words: c.words),
+                timeFraction: clamped,
+                thumbnailData: c.photoThumbnailData
+            )
             grouped[day, default: []].append(item)
         }
 
@@ -691,18 +653,39 @@ struct TimelineView: View {
                 items: grouped[day] ?? []
             )
         }
-        var monthMap: [Date: [TimelineDayBucket]] = [:]
-        for bucket in nextDays {
-            let comps = cal.dateComponents([.year, .month], from: bucket.id)
-            let monthStart = cal.date(from: comps) ?? bucket.id
-            monthMap[monthStart, default: []].append(bucket)
-        }
-        let nextMonths = monthMap.keys.sorted().map { m in
-            TimelineMonthBucket(id: m, days: monthMap[m] ?? [])
-        }
         youDays = nextDays
-        youMonths = nextMonths
         checkInByID = lookup
+        scheduleThumbnailWarmUp(days: nextDays)
+    }
+
+    /// Pre-warms cached 96px thumbnails newest-first in small idle slices so fast
+    /// scrolling across photo-heavy months never stalls on cold PNG decoding.
+    private func scheduleThumbnailWarmUp(days: [TimelineDayBucket]) {
+        thumbWarmTask?.cancel()
+        var targets: [(UUID, Data)] = []
+        for day in days.reversed() {
+            for item in day.items.reversed() {
+                if let data = item.thumbnailData, !data.isEmpty {
+                    targets.append((item.id, data))
+                }
+            }
+        }
+        guard !targets.isEmpty else { return }
+
+        thumbWarmTask = Task(priority: .utility) { @MainActor in
+            var idx = 0
+            while idx < targets.count {
+                guard !Task.isCancelled else { return }
+                if youScrollController.isScrolling {
+                    try? await Task.sleep(for: .milliseconds(250))
+                    continue
+                }
+                let (id, data) = targets[idx]
+                _ = PhotoThumbnailCache.shared.image(id: id, data: data)
+                idx += 1
+                await Task.yield()
+            }
+        }
     }
 
     private func rebuildFriendBuckets() {
@@ -750,107 +733,7 @@ struct TimelineView: View {
     }
 }
 
-// MARK: - Day Section Rows (Equatable for 120fps scrolling)
-
-private struct YouDaySection: View, Equatable {
-    let day: TimelineDayBucket
-    let mode: TimelineViewMode
-    let contentWidth: CGFloat
-    let palette: VoidPalette
-    let newlySavedID: UUID?
-    let onTapDot: (UUID) -> Void
-
-    nonisolated static func == (lhs: YouDaySection, rhs: YouDaySection) -> Bool {
-        lhs.day == rhs.day &&
-        lhs.mode == rhs.mode &&
-        lhs.contentWidth == rhs.contentWidth &&
-        lhs.palette.isDark == rhs.palette.isDark &&
-        lhs.newlySavedID == rhs.newlySavedID
-    }
-
-    private var rowCountForRowsMode: Int {
-        let perRow = max(1, Int((contentWidth + 10) / 38))
-        return max(1, (day.items.count + perRow - 1) / perRow)
-    }
-
-    private var exactHeight: CGFloat {
-        let dotsHeight: CGFloat = mode == .rows
-            ? CGFloat(rowCountForRowsMode) * 28 + CGFloat(rowCountForRowsMode - 1) * 10
-            : 30
-        // top(12) + label(18) + spacing(10) + dotsHeight + bottom(16)
-        return 56 + dotsHeight
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(day.label)
-                .font(.system(size: 13))
-                .foregroundStyle(palette.mute)
-                .frame(height: 18, alignment: .leading)
-
-            if mode == .rows {
-                dotRowsGrid
-            } else {
-                timeOfDayStrip
-            }
-        }
-        .padding(.top, 12)
-        .padding(.bottom, 16)
-        .frame(width: contentWidth, height: exactHeight, alignment: .topLeading)
-    }
-
-    private var dotRowsGrid: some View {
-        let dotSize: CGFloat = 28
-        let gap: CGFloat = 10
-        let perRow = max(1, Int((contentWidth + gap) / (dotSize + gap)))
-        let rowCount = (day.items.count + perRow - 1) / perRow
-
-        return VStack(alignment: .leading, spacing: gap) {
-            ForEach(0..<rowCount, id: \.self) { rowIndex in
-                let start = rowIndex * perRow
-                let end = min(start + perRow, day.items.count)
-                HStack(spacing: gap) {
-                    ForEach(start..<end, id: \.self) { idx in
-                        let item = day.items[idx]
-                        dotButton(item: item, size: dotSize)
-                    }
-                }
-            }
-        }
-    }
-
-    private var timeOfDayStrip: some View {
-        ZStack(alignment: .leading) {
-            TimeStripTrack(palette: palette)
-
-            ForEach(Array(day.items.enumerated()), id: \.element.id) { idx, item in
-                let x = item.timeFraction * contentWidth
-                let yOffset: CGFloat = idx.isMultiple(of: 2) ? -3 : 3
-                dotButton(item: item, size: 22)
-                    .position(x: x, y: 15 + yOffset)
-            }
-        }
-        .frame(width: contentWidth, height: 30)
-    }
-
-    @ViewBuilder
-    private func dotButton(item: TimelineDotItem, size: CGFloat) -> some View {
-        let base = Button {
-            onTapDot(item.id)
-        } label: {
-            DotView(stops: item.stops, seedID: item.id.uuidString, size: size)
-        }
-        .buttonStyle(VoidPressStyle.dot)
-        .accessibilityLabel("Check-in dot")
-        .accessibilityIdentifier("dot.\(item.id.uuidString)")
-
-        if item.id == newlySavedID {
-            PopInDot(content: base)
-        } else {
-            base
-        }
-    }
-}
+// MARK: - Friend Day Section Rows
 
 private struct FriendDaySection: View, Equatable {
     let day: FriendDayBucket
@@ -1008,23 +891,6 @@ private struct TimelineModeToggleIcon: View {
             }
         }
         .frame(width: 24, height: 24)
-    }
-}
-
-private struct PopInDot<Content: View>: View {
-    let content: Content
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var appeared = false
-
-    var body: some View {
-        content
-            .scaleEffect(appeared || reduceMotion ? 1 : 0.01)
-            .onAppear {
-                guard !appeared else { return }
-                withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                    appeared = true
-                }
-            }
     }
 }
 

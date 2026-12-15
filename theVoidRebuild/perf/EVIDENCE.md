@@ -1,3 +1,18 @@
+## FIX3 (2026-12-14, Release, Void Sol, `perf/run.sh`, artifacts app/build/perf-Release-20261214-205434)
+
+Calm launch measures process start → ready screen (input interactive, mic and camera
+hittable, no keyboard) instead of → keyboard. Budgets unchanged.
+
+| Measure | Result | Gate |
+| --- | ---: | --- |
+| Direct launch, warm5 median | 378.3 ms (cold-after-reboot 395.0) | < 400: met |
+| XCUI launch, warm5 median | 1305.4 ms (was 1891.6 to keyboard on main) | < 400: still RED, XCUI harness overhead |
+| Scroll Rows, 2,000 dots incl. 500 photo | 0/2746 late, max 17.802 ms | zero late: met |
+| Scroll Time of day, same seed | 0/2745 late, max 17.618 ms | zero late: met |
+
+Rows showed 2–4 late callbacks per run on main 5718f3e (Neon, Void Neon, 3 warm runs,
+max ~69 ms); FIX3's recycled timeline removed them. Physical A16 is still unmeasured.
+
 Measured 2026-12-13/14 on Void Sol, iPhone 17 Pro simulator iOS 26.5, Apple M1 Max.
 The final Debug functional verification passed 32/32 tests on the same branch
 (app/build/verify-report.md, 2026-12-14 00:18:13); latest light/dark timeline
