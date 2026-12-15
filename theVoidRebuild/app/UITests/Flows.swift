@@ -13,6 +13,46 @@ final class FlowTests: XCTestCase {
         return app
     }
 
+    /// Calm launch (VOID-FIX3): launch and the timeline's + fresh check-in open unfocused with
+    /// no keyboard and with mic, camera, and Done hittable; tapping the text field focuses it.
+    func testCalmLaunchAndFreshCheckInStayUnfocusedUntilFieldTapped() {
+        let app = launch(args: ["-inMemory", "-seed", "6"])
+
+        let input = app.textViews["input.text"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+
+        let unfocused = NSPredicate(format: "hasKeyboardFocus == false")
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Calm launch must not open the keyboard")
+        XCTAssertTrue(unfocused.evaluate(with: input), "Calm launch must not focus input.text")
+        XCTAssertTrue(app.buttons["input.mic"].isHittable, "Mic button must be hittable on calm launch")
+        XCTAssertTrue(app.buttons["input.camera"].isHittable, "Camera button must be hittable on calm launch")
+        XCTAssertTrue(app.buttons["input.done"].isHittable, "Done button must be hittable on calm launch")
+
+        // Go to timeline, then tap + for a fresh check-in: must also stay unfocused with no keyboard.
+        app.buttons["input.toTimeline"].tap()
+        XCTAssertTrue(app.scrollViews["timeline.scroll"].waitForExistence(timeout: 5))
+        app.buttons["timeline.new"].tap()
+
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Timeline + must not open the keyboard")
+        XCTAssertTrue(unfocused.evaluate(with: input), "Timeline + must not focus input.text")
+        XCTAssertTrue(app.buttons["input.mic"].isHittable)
+        XCTAssertTrue(app.buttons["input.camera"].isHittable)
+        XCTAssertTrue(app.buttons["input.done"].isHittable)
+
+        // Tapping the text area focuses it, opens the keyboard, and lets the user type.
+        input.tap()
+        let focusExp = XCTNSPredicateExpectation(predicate: focused, object: input)
+        XCTAssertEqual(XCTWaiter.wait(for: [focusExp], timeout: 3), .completed, "Tapping input.text must focus it")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Tapping input.text must open the keyboard")
+        input.typeText("Calm note")
+        XCTAssertEqual(input.value as? String, "Calm note")
+    }
+
     /// TestFlight 2612140941 crashed on tapping the mic. Tap it, allow access, let it
     /// listen, and the app must still be in the foreground with the field intact.
     func testDictationTapNeverCrashes() {
