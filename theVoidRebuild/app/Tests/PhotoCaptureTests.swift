@@ -1,0 +1,110 @@
+import AVFoundation
+import UIKit
+import XCTest
+@testable import TheVoid
+
+final class PhotoCaptureTests: XCTestCase {
+    @MainActor func testDeniedAndRestrictedCameraDoNotStartHardware() async {
+        for status in [AVAuthorizationStatus.denied, .restricted] {
+            let source = InjectedPhotoSource(pair: CapturedPhotoPair(backData: Data(), frontData: Data()), requiresCameraPermission: true)
+            var requests = 0
+            let controller = PhotoCaptureController(source: source, authorization: { status }, requestPermission: { requests += 1; return true }, supportsMultiCam: { true })
+            await controller.start()
+            XCTAssertEqual(controller.state, status == .denied ? .permissionDenied : .restricted)
+            XCTAssertEqual(source.starts, 0)
+            XCTAssertEqual(requests, 0)
+            XCTAssertFalse(controller.hintMessage?.isEmpty ?? true)
+            await controller.stop()
+        }
+    }
+    @MainActor func testFirstPermissionRequestStartsOnlyOnceAndRetryRecoversFromDenial() async {
+        let source = InjectedPhotoSource(pair: CapturedPhotoPair(backData: Data(), frontData: Data()), requiresCameraPermission: true)
+        var allowed = false, requests = 0
+        let controller = PhotoCaptureController(source: source, authorization: { .notDetermined }, requestPermission: { requests += 1; return allowed }, supportsMultiCam: { true })
+        await controller.start()
+        XCTAssertEqual(controller.state, .permissionDenied)
+        XCTAssertEqual(source.starts, 0)
+        allowed = true
+        await controller.start(); await controller.start()
+        XCTAssertEqual(controller.state, .ready)
+        XCTAssertEqual(source.starts, 1)
+        XCTAssertEqual(requests, 2)
+        await controller.stop()
+    }
+    @MainActor func testUnsupportedHardwareDoesNotAskForCameraPermission() async {
+        let source = InjectedPhotoSource(pair: CapturedPhotoPair(backData: Data(), frontData: Data()), requiresCameraPermission: true)
+        var asked = false
+        let controller = PhotoCaptureController(source: source, authorization: { .notDetermined }, requestPermission: { asked = true; return true }, supportsMultiCam: { false })
+        await controller.start()
+        XCTAssertEqual(controller.state, .unsupported)
+        XCTAssertEqual(source.starts, 0)
+        XCTAssertFalse(asked)
+    }
+    @MainActor func testCaptureStopsSourceAndDoubleTapProducesOnePair() async {
+        let source = InjectedPhotoSource(pair: CapturedPhotoPair(backData: Data([1]), frontData: Data([2])))
+        source.captureDelay = .milliseconds(80)
+        let controller = PhotoCaptureController(source: source)
+        await controller.start()
+        let first = Task { await controller.capture() }
+        try? await Task.sleep(for: .milliseconds(10))
+        await controller.capture(); await first.value
+        XCTAssertEqual(source.captures, 1)
+        XCTAssertEqual(source.stops, 1)
+        XCTAssertEqual(controller.state, .captured)
+        XCTAssertEqual(controller.photo, source.pair)
+        await controller.stop()
+        XCTAssertEqual(controller.photo, source.pair, "Leaving the screen cannot erase an accepted capture")
+    }
+    @MainActor func testStopDuringSlowStartCannotRestoreReady() async {
+        let source = InjectedPhotoSource(pair: CapturedPhotoPair(backData: Data(), frontData: Data()))
+        source.startDelay = .milliseconds(80)
+        let controller = PhotoCaptureController(source: source)
+        let start = Task { await controller.start() }
+        try? await Task.sleep(for: .milliseconds(10))
+        await controller.stop(); await start.value
+        XCTAssertEqual(controller.state, .idle)
+        XCTAssertGreaterThan(source.stops, 0)
+    }
+    @MainActor func testBackgroundStopsBothCamerasWithoutRestarting() async {
+        let source = InjectedPhotoSource(pair: CapturedPhotoPair(backData: Data(), frontData: Data()))
+        let controller = PhotoCaptureController(source: source)
+        await controller.start()
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        try? await Task.sleep(for: .milliseconds(40))
+        XCTAssertEqual(source.stops, 1)
+        XCTAssertEqual(controller.state, .idle)
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        try? await Task.sleep(for: .milliseconds(10))
+        XCTAssertEqual(source.starts, 1)
+        await controller.stop()
+    }
+
+    @MainActor func testFixtureStopPreventsAnotherCaptureAndLeavesAudioSessionAlone() async throws {
+        let audio = AVAudioSession.sharedInstance()
+        let category = audio.category, mode = audio.mode
+        let source = FixturePhotoCaptureSource()
+        try await source.start()
+        let pair = try await source.capture()
+        XCTAssertFalse(pair.backData.isEmpty)
+        XCTAssertFalse(pair.frontData.isEmpty)
+        await source.stop()
+        do { _ = try await source.capture(); XCTFail("Stopped source cannot capture another pair") }
+        catch { XCTAssertEqual(error as? PhotoCaptureError, .unavailable) }
+        XCTAssertEqual(audio.category, category)
+        XCTAssertEqual(audio.mode, mode)
+    }
+    @MainActor func testRealDualCameraPairOnlyOnSupportedAuthorizedHardware() async throws {
+        print("PHOTO_RIG multicam_supported=\(AVCaptureMultiCamSession.isMultiCamSupported) camera_authorization=\(AVCaptureDevice.authorizationStatus(for: .video).rawValue)")
+        guard AVCaptureMultiCamSession.isMultiCamSupported else { throw XCTSkip("No dual-camera hardware on this rig. Fixture capture is not real camera evidence.") }
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { throw XCTSkip("Camera not already authorized. No real capture was run.") }
+        let source = LivePhotoCaptureSource()
+        try await source.start()
+        do {
+            let pair = try await source.capture()
+            await source.stop()
+            XCTAssertFalse(pair.backData.isEmpty)
+            XCTAssertFalse(pair.frontData.isEmpty)
+            XCTAssertNotEqual(pair.backData, pair.frontData)
+        } catch { await source.stop(); throw error }
+    }
+}
