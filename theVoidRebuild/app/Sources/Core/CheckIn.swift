@@ -21,6 +21,12 @@ final class CheckIn {
     /// True when the thumb position the user saved started from the classifier's suggestion.
     var mlSuggested: Bool = false
 
+    // Compiling FIX3 interface; persistence lands with its red→green schema test.
+    @Transient var backPhotoData: Data? = nil
+    @Transient var frontPhotoData: Data? = nil
+    @Transient var photoThumbnailData: Data? = nil
+    var hasPhotos: Bool { photoThumbnailData != nil }
+
     init(id: UUID = UUID(), createdAt: Date = Date(), text: String = "",
          energy: Double = 0, pleasantness: Double = 0, words: [String] = [],
          isShared: Bool = false, mlSuggested: Bool = false) {
