@@ -78,6 +78,7 @@ struct RootView: View {
                 )
             case .camera:
                 PhotoCaptureView(
+                    controller: makePhotoCaptureController(),
                     caption: draftText,
                     onClose: {
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
@@ -170,6 +171,17 @@ struct RootView: View {
                 commitPendingDeleteNow()
             }
         }
+    }
+
+    private func makePhotoCaptureController() -> PhotoCaptureController {
+        if ProcessInfo.processInfo.arguments.contains("-cameraDenied") {
+            return PhotoCaptureController(
+                source: LivePhotoCaptureSource(),
+                authorization: { .denied },
+                supportsMultiCam: { true }
+            )
+        }
+        return PhotoCaptureController()
     }
 
     private func warmClassifierIfNeeded() {

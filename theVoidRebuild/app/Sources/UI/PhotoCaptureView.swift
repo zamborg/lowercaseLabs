@@ -115,6 +115,7 @@ struct PhotoCaptureView: View {
     let autoStart: Bool
     let onClose: () -> Void
     let onKeep: (_ pair: CapturedPhotoPair) -> Void
+    let onOpenSettings: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
@@ -134,13 +135,19 @@ struct PhotoCaptureView: View {
         caption: String = "",
         autoStart: Bool = true,
         onClose: @escaping () -> Void,
-        onKeep: @escaping (_ pair: CapturedPhotoPair) -> Void
+        onKeep: @escaping (_ pair: CapturedPhotoPair) -> Void,
+        onOpenSettings: @escaping () -> Void = {
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
+        }
     ) {
         self._controller = State(initialValue: controller)
         self.caption = caption
         self.autoStart = autoStart
         self.onClose = onClose
         self.onKeep = onKeep
+        self.onOpenSettings = onOpenSettings
     }
 
     private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
@@ -235,6 +242,37 @@ struct PhotoCaptureView: View {
                                 .padding(.horizontal, 28)
                                 .accessibilityIdentifier("camera.hint")
                         }
+
+                        if controller.state == .permissionDenied || controller.state == .restricted {
+                            Button {
+                                onOpenSettings()
+                            } label: {
+                                Text("Open Settings")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(palette.ink)
+                                    .padding(.horizontal, 20)
+                                    .frame(height: 42)
+                                    .background(palette.soft2, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+                            }
+                            .buttonStyle(VoidPressStyle.pill)
+                            .accessibilityIdentifier("camera.openSettings")
+                        } else if controller.state == .failed {
+                            Button {
+                                Task {
+                                    await controller.start()
+                                    syncCachedImages()
+                                }
+                            } label: {
+                                Text("Try again")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(palette.ink)
+                                    .padding(.horizontal, 20)
+                                    .frame(height: 42)
+                                    .background(palette.soft2, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+                            }
+                            .buttonStyle(VoidPressStyle.pill)
+                            .accessibilityIdentifier("camera.retry")
+                        }
                     }
                     .frame(maxWidth: .infinity)
 
@@ -268,12 +306,19 @@ struct PhotoCaptureView: View {
             Task { await controller.stop() }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active {
+            if phase == .background {
                 Task { await controller.stop() }
-            } else if autoStart && controller.state == .idle {
-                Task {
-                    await controller.start()
-                    syncCachedImages()
+            } else if phase == .inactive {
+                // Do not cancel the system camera permission alert when it resigns activity.
+                if controller.state != .requestingPermission && controller.state != .captured {
+                    Task { await controller.stop() }
+                }
+            } else if phase == .active && autoStart {
+                if controller.state == .idle || controller.state == .permissionDenied {
+                    Task {
+                        await controller.start()
+                        syncCachedImages()
+                    }
                 }
             }
         }

@@ -124,9 +124,11 @@ final class FlowTests: XCTestCase {
         let app = launch(args: ["-inMemory", "-seed", "12", "-openTimeline"])
         XCTAssertTrue(app.scrollViews["timeline.scroll"].waitForExistence(timeout: 5))
 
-        // First open an existing dot into Edit mode and cancel back to timeline
+        // First open an existing text dot into Edit mode and cancel back to timeline
         // to prove timeline.new never resurrects a stale edit draft.
-        let dots = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'dot.'"))
+        let dots = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'dot.' AND label == 'Check-in dot'")
+        )
         XCTAssertTrue(dots.firstMatch.waitForExistence(timeout: 5))
         dots.element(boundBy: dots.count - 1).tap()
 
