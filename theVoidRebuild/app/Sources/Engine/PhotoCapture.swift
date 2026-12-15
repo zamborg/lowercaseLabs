@@ -14,6 +14,14 @@ import UIKit
 
 enum PhotoCaptureError: Error, Equatable { case unsupported, unavailable, cancelled, timedOut, invalidImage }
 
+enum PhotoFixtureImages {
+    static func load() throws -> CapturedPhotoPair {
+        guard let back = Bundle.main.url(forResource: "photo-back", withExtension: "jpg"),
+              let front = Bundle.main.url(forResource: "photo-front", withExtension: "jpg") else { throw PhotoCaptureError.invalidImage }
+        return CapturedPhotoPair(backData: try Data(contentsOf: back), frontData: try Data(contentsOf: front))
+    }
+}
+
 @MainActor final class FixturePhotoCaptureSource: PhotoCaptureSource {
     let requiresCameraPermission = false
     var backPreviewLayer: AVCaptureVideoPreviewLayer? { nil }
@@ -21,9 +29,7 @@ enum PhotoCaptureError: Error, Equatable { case unsupported, unavailable, cancel
     private(set) var fixturePreviewPair: CapturedPhotoPair?
     private var running = false
     func start() async throws {
-        guard let back = Bundle.main.url(forResource: "photo-back", withExtension: "jpg"),
-              let front = Bundle.main.url(forResource: "photo-front", withExtension: "jpg") else { throw PhotoCaptureError.invalidImage }
-        fixturePreviewPair = CapturedPhotoPair(backData: try Data(contentsOf: back), frontData: try Data(contentsOf: front))
+        fixturePreviewPair = try PhotoFixtureImages.load()
         running = true
     }
     func capture() async throws -> CapturedPhotoPair {
@@ -35,12 +41,13 @@ enum PhotoCaptureError: Error, Equatable { case unsupported, unavailable, cancel
 
 @MainActor final class LivePhotoCaptureSource: PhotoCaptureSource {
     let requiresCameraPermission = true
+    static var isSupported: Bool { AVCaptureMultiCamSession.isMultiCamSupported }
     private var worker: MultiCameraCapture?
     var backPreviewLayer: AVCaptureVideoPreviewLayer? { worker?.backPreview }
     var frontPreviewLayer: AVCaptureVideoPreviewLayer? { worker?.frontPreview }
     var fixturePreviewPair: CapturedPhotoPair? { nil }
     func start() async throws {
-        guard AVCaptureMultiCamSession.isMultiCamSupported else { throw PhotoCaptureError.unsupported }
+        guard Self.isSupported else { throw PhotoCaptureError.unsupported }
         if worker == nil { worker = MultiCameraCapture() }
         try await worker?.start()
     }
@@ -70,7 +77,7 @@ enum PhotoCaptureError: Error, Equatable { case unsupported, unavailable, cancel
     init(source: (any PhotoCaptureSource)? = nil,
          authorization: @escaping () -> AVAuthorizationStatus = { AVCaptureDevice.authorizationStatus(for: .video) },
          requestPermission: @escaping () async -> Bool = { await AVCaptureDevice.requestAccess(for: .video) },
-         supportsMultiCam: @escaping () -> Bool = { AVCaptureMultiCamSession.isMultiCamSupported }) {
+         supportsMultiCam: @escaping () -> Bool = { LivePhotoCaptureSource.isSupported }) {
         self.source = source ?? (ProcessInfo.processInfo.arguments.contains("-photoFixtures") ? FixturePhotoCaptureSource() : LivePhotoCaptureSource())
         self.authorization = authorization
         self.requestPermission = requestPermission
