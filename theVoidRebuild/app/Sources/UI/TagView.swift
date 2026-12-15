@@ -10,8 +10,11 @@ struct TagView: View {
     let initialPoint: PadPoint
     let initialWords: [String]
     let initialShared: Bool
+    let capturedPhotos: CapturedPhotoPair?
     let onBack: () -> Void
     let onSave: (_ point: PadPoint, _ words: [String], _ isShared: Bool, _ mlSuggested: Bool) -> Void
+
+    private let photoPreviewImages: (back: UIImage?, front: UIImage?)?
 
     @Environment(Engine.self) private var engine
     @Environment(\.colorScheme) private var colorScheme
@@ -36,6 +39,7 @@ struct TagView: View {
         initialPoint: PadPoint = .center,
         initialWords: [String] = [],
         initialShared: Bool? = nil,
+        capturedPhotos: CapturedPhotoPair? = nil,
         previewSeed: String = UUID().uuidString,
         onBack: @escaping () -> Void,
         onSave: @escaping (_ point: PadPoint, _ words: [String], _ isShared: Bool, _ mlSuggested: Bool) -> Void
@@ -46,6 +50,15 @@ struct TagView: View {
         self.initialWords = initialWords
         let sharedDefault = initialShared ?? VoidSettings.shareByDefault
         self.initialShared = sharedDefault
+        self.capturedPhotos = capturedPhotos
+        if let capturedPhotos {
+            self.photoPreviewImages = (
+                back: UIImage(data: capturedPhotos.backData),
+                front: UIImage(data: capturedPhotos.frontData)
+            )
+        } else {
+            self.photoPreviewImages = nil
+        }
         self.onBack = onBack
         self.onSave = onSave
         _point = State(initialValue: initialPoint)
@@ -57,7 +70,8 @@ struct TagView: View {
 
     private var trimmedSnippet: String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Just a feeling" : trimmed
+        if !trimmed.isEmpty { return trimmed }
+        return capturedPhotos != nil ? "Photo check-in" : "Just a feeling"
     }
 
     private var subtitleText: String {
@@ -88,11 +102,34 @@ struct TagView: View {
                 topBar
 
                 VStack(spacing: 10) {
-                    DotView(
-                        stops: PadColor.stops(words: pickedWords),
-                        seedID: previewSeed,
-                        size: 64
-                    )
+                    if let imgs = photoPreviewImages {
+                        HStack(spacing: 16) {
+                            DualPhotoCircleView(
+                                backImage: imgs.back,
+                                frontImage: imgs.front,
+                                backLayer: nil,
+                                frontLayer: nil,
+                                swapped: false,
+                                diameter: 64,
+                                palette: palette
+                            )
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Captured photo pair")
+                            .accessibilityIdentifier("tag.photoPreview")
+
+                            DotView(
+                                stops: PadColor.stops(words: pickedWords),
+                                seedID: previewSeed,
+                                size: 42
+                            )
+                        }
+                    } else {
+                        DotView(
+                            stops: PadColor.stops(words: pickedWords),
+                            seedID: previewSeed,
+                            size: 64
+                        )
+                    }
 
                     Text(subtitleText)
                         .font(.system(size: 13))
