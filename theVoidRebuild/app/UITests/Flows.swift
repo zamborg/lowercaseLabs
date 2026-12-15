@@ -554,6 +554,121 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [exp], timeout: 5), .completed)
     }
 
+    /// Photo check-in end-to-end with `-photoFixtures`:
+    /// camera button -> dual circles + swap -> shutter -> Retake -> shutter -> Keep
+    /// -> Tag screen with photo preview -> Save -> photo dot in Rows & Time-of-day
+    /// -> tap -> PhotoDetailSheet with both photos, swap, empty caption, and Delete.
+    func testPhotoCheckInFixtureFlow() {
+        let app = launch(args: ["-inMemory", "-photoFixtures", "-noClassifier"])
+
+        let cameraButton = app.buttons["input.camera"]
+        XCTAssertTrue(cameraButton.waitForExistence(timeout: 5))
+        cameraButton.tap()
+
+        let shutter = app.buttons["camera.shutter"]
+        XCTAssertTrue(shutter.waitForExistence(timeout: 5), "Camera button must open dual-camera capture screen")
+        XCTAssertTrue(app.buttons["camera.close"].exists)
+        XCTAssertTrue(app.staticTexts["Both cameras"].exists)
+
+        let swap = app.buttons["camera.swap"]
+        XCTAssertTrue(swap.waitForExistence(timeout: 3), "Small front camera circle must be tappable to swap")
+        XCTAssertEqual(swap.value as? String, "default")
+        swap.tap()
+        XCTAssertEqual(swap.value as? String, "swapped")
+        swap.tap()
+        XCTAssertEqual(swap.value as? String, "default")
+
+        // Take shot -> Retake -> returns to live shutter
+        shutter.tap()
+        let retake = app.buttons["camera.retake"]
+        let keep = app.buttons["camera.keep"]
+        XCTAssertTrue(retake.waitForExistence(timeout: 5), "Captured shot must offer Retake")
+        XCTAssertTrue(keep.exists, "Captured shot must offer Keep")
+        XCTAssertTrue(app.staticTexts["Keep this one?"].exists)
+
+        retake.tap()
+        XCTAssertTrue(shutter.waitForExistence(timeout: 5), "Retake must return to live shutter")
+
+        // Take shot -> Keep -> Tag screen with photo preview
+        shutter.tap()
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+
+        XCTAssertTrue(app.otherElements["tag.pad"].waitForExistence(timeout: 5), "Keep must navigate to Tag screen")
+        XCTAssertTrue(app.otherElements["tag.photoPreview"].waitForExistence(timeout: 3), "Tag screen must show the captured photo pair")
+        XCTAssertEqual(app.switches["tag.share"].value as? String, "0")
+
+        let wordButtons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tag.word.'"))
+        XCTAssertGreaterThanOrEqual(wordButtons.count, 5)
+        wordButtons.element(boundBy: 0).tap()
+        app.buttons["tag.save"].tap()
+
+        // Timeline Rows: photo dot appears and is hittable
+        XCTAssertTrue(app.scrollViews["timeline.scroll"].waitForExistence(timeout: 5))
+        let photoDot = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'dot.' AND label == 'Photo check-in dot'")
+        ).firstMatch
+        XCTAssertTrue(photoDot.waitForExistence(timeout: 5), "Saved photo check-in must appear in Timeline Rows")
+        XCTAssertTrue(photoDot.isHittable)
+
+        // Timeline Time-of-day: photo dot also appears and is hittable
+        app.buttons["timeline.mode"].tap()
+        XCTAssertTrue(app.staticTexts["6 am"].waitForExistence(timeout: 3))
+        XCTAssertTrue(photoDot.waitForExistence(timeout: 5), "Saved photo check-in must appear in Timeline Time-of-day")
+        XCTAssertTrue(photoDot.isHittable)
+
+        // Tap photo dot -> PhotoDetailSheet with both photos, swap, caption, Delete
+        photoDot.tap()
+        XCTAssertTrue(app.otherElements["photoDetail.composite"].waitForExistence(timeout: 5), "Tapping photo dot must open photo detail sheet")
+        let detailSwap = app.buttons["photoDetail.swap"]
+        XCTAssertTrue(detailSwap.exists)
+        XCTAssertEqual(detailSwap.value as? String, "default")
+        detailSwap.tap()
+        XCTAssertEqual(detailSwap.value as? String, "swapped")
+        XCTAssertTrue(app.staticTexts["No words, just the moment."].exists)
+        XCTAssertTrue(app.staticTexts["Private, stays on this phone"].exists)
+        XCTAssertFalse(app.buttons["detail.edit"].exists, "Photo detail sheet matches prototype openPhoto (Delete only)")
+
+        let deleteButton = app.buttons["detail.delete"]
+        XCTAssertTrue(deleteButton.exists)
+        deleteButton.tap()
+        XCTAssertTrue(app.buttons["timeline.undoDelete"].waitForExistence(timeout: 5), "Deleting photo check-in must show undo toast")
+    }
+
+    /// Typed text on Input carries through Camera -> Tag -> PhotoDetailSheet.
+    func testPhotoCheckInWithCaptionCarriesTextThroughTagAndDetail() {
+        let app = launch(args: ["-inMemory", "-photoFixtures", "-noClassifier"])
+
+        let input = app.textViews["input.text"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        input.typeText("Golden hour coffee")
+
+        app.buttons["input.camera"].tap()
+        let shutter = app.buttons["camera.shutter"]
+        XCTAssertTrue(shutter.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Golden hour coffee"].waitForExistence(timeout: 3), "Typed text should appear on capture screen")
+
+        shutter.tap()
+        let keep = app.buttons["camera.keep"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+
+        XCTAssertTrue(app.otherElements["tag.photoPreview"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Golden hour coffee"].exists)
+        app.buttons["tag.save"].tap()
+
+        let photoDot = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'dot.' AND label == 'Photo check-in dot'")
+        ).firstMatch
+        XCTAssertTrue(photoDot.waitForExistence(timeout: 5))
+        photoDot.tap()
+
+        XCTAssertTrue(app.otherElements["photoDetail.composite"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Golden hour coffee"].exists)
+        XCTAssertFalse(app.staticTexts["No words, just the moment."].exists)
+    }
+
     /// Measures scrolling & deceleration smoothness across 2,000 seeded dots.
     func testScroll2000DotsPerformance() {
         let app = launch(args: ["-inMemory", "-seed", "2000", "-openTimeline"])
