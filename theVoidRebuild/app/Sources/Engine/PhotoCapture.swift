@@ -35,12 +35,21 @@ enum PhotoCaptureError: Error, Equatable { case unsupported, unavailable, cancel
 
 @MainActor final class LivePhotoCaptureSource: PhotoCaptureSource {
     let requiresCameraPermission = true
-    var backPreviewLayer: AVCaptureVideoPreviewLayer? { nil }
-    var frontPreviewLayer: AVCaptureVideoPreviewLayer? { nil }
+    private var worker: MultiCameraCapture?
+    var backPreviewLayer: AVCaptureVideoPreviewLayer? { worker?.backPreview }
+    var frontPreviewLayer: AVCaptureVideoPreviewLayer? { worker?.frontPreview }
     var fixturePreviewPair: CapturedPhotoPair? { nil }
-    func start() async throws { throw PhotoCaptureError.unsupported }
-    func capture() async throws -> CapturedPhotoPair { throw PhotoCaptureError.unsupported }
-    func stop() async { }
+    func start() async throws {
+        guard AVCaptureMultiCamSession.isMultiCamSupported else { throw PhotoCaptureError.unsupported }
+        if worker == nil { worker = MultiCameraCapture() }
+        try await worker?.start()
+    }
+    func capture() async throws -> CapturedPhotoPair {
+        guard let worker else { throw PhotoCaptureError.unavailable }
+        return try await worker.capture()
+    }
+    func stop() async { await worker?.stop() }
+    deinit { worker?.stopSoon() }
 }
 
 @MainActor @Observable final class PhotoCaptureController {
