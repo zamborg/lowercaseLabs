@@ -17,6 +17,10 @@ struct TimelineDotItem: Identifiable, Equatable {
     let id: UUID
     let stops: [OKLab]
     let timeFraction: CGFloat
+    /// Cached 96px precomposed two-circle thumbnail only; full photos are never loaded in timeline.
+    let thumbnailData: Data?
+
+    var hasPhotos: Bool { thumbnailData != nil }
 }
 
 struct TimelineDayBucket: Identifiable, Equatable {
@@ -679,7 +683,12 @@ struct TimelineView: View {
             let hourValue = Double(comps.hour ?? 12) + Double(comps.minute ?? 0) / 60.0
             let rawFrac = (hourValue - 6.0) / 18.0
             let clamped = CGFloat(min(0.97, max(0.03, rawFrac)))
-            let item = TimelineDotItem(id: c.id, stops: c.dotColors, timeFraction: clamped)
+            let item = TimelineDotItem(
+                id: c.id,
+                stops: PadColor.stops(words: c.words),
+                timeFraction: clamped,
+                thumbnailData: c.photoThumbnailData
+            )
             grouped[day, default: []].append(item)
         }
 
@@ -838,10 +847,18 @@ private struct YouDaySection: View, Equatable {
         let base = Button {
             onTapDot(item.id)
         } label: {
-            DotView(stops: item.stops, seedID: item.id.uuidString, size: size)
+            if let thumb = item.thumbnailData.flatMap({ PhotoThumbnailCache.shared.image(id: item.id, data: $0) }) {
+                // Precomposed 96px transparent two-circle image; draw as-is with no extra circular clip.
+                Image(uiImage: thumb)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: size, height: size)
+            } else {
+                DotView(stops: item.stops, seedID: item.id.uuidString, size: size)
+            }
         }
         .buttonStyle(VoidPressStyle.dot)
-        .accessibilityLabel("Check-in dot")
+        .accessibilityLabel(item.hasPhotos ? "Photo check-in dot" : "Check-in dot")
         .accessibilityIdentifier("dot.\(item.id.uuidString)")
 
         if item.id == newlySavedID {

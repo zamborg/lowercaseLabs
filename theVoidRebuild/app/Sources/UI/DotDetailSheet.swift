@@ -21,7 +21,7 @@ struct CheckInDetailSheet: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 18) {
                     DotView(
-                        stops: checkIn.dotColors,
+                        stops: PadColor.stops(words: checkIn.words),
                         seedID: checkIn.id.uuidString,
                         size: 84
                     )
@@ -132,6 +132,126 @@ struct CheckInDetailSheet: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// Sheet showing one of the user's own photo check-ins (prototype `openPhoto`):
+/// both full photos as circles (tap small circle to swap), time, shared/private, optional text, Delete.
+struct PhotoDetailSheet: View {
+    let checkIn: CheckIn
+    let onDelete: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var swapped = false
+
+    private let backImage: UIImage?
+    private let frontImage: UIImage?
+
+    init(checkIn: CheckIn, onDelete: @escaping () -> Void) {
+        self.checkIn = checkIn
+        self.onDelete = onDelete
+        self.backImage = checkIn.backPhotoData.flatMap(UIImage.init(data:))
+        self.frontImage = checkIn.frontPhotoData.flatMap(UIImage.init(data:))
+    }
+
+    private var palette: VoidPalette { VoidPalette.forScheme(colorScheme) }
+
+    private var trimmedText: String {
+        checkIn.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetGrabber(palette: palette)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 18) {
+                    DualPhotoCircleView(
+                        backImage: backImage,
+                        frontImage: frontImage,
+                        backLayer: nil,
+                        frontLayer: nil,
+                        swapped: swapped,
+                        diameter: 280,
+                        palette: palette,
+                        showPlaceholderIcon: true,
+                        swapIdentifier: "photoDetail.swap",
+                        compositeIdentifier: "photoDetail.composite",
+                        onSwap: {
+                            withAnimation(VoidMotion.quick(reduceMotion: reduceMotion)) {
+                                swapped.toggle()
+                            }
+                        }
+                    )
+                    .padding(.top, 18)
+
+                    VStack(spacing: 4) {
+                        Text(VoidDates.detailTimestamp(checkIn.createdAt))
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(palette.ink)
+
+                        Text(checkIn.isShared ? "Shared with friends" : "Private, stays on this phone")
+                            .font(.system(size: 13))
+                            .foregroundStyle(palette.mute)
+                    }
+
+                    if trimmedText.isEmpty {
+                        Text("No words, just the moment.")
+                            .font(.system(size: 19))
+                            .foregroundStyle(palette.mute)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                            .padding(.top, 2)
+                    } else {
+                        Text(trimmedText)
+                            .font(.system(size: 19))
+                            .foregroundStyle(palette.ink)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                            .padding(.top, 2)
+                    }
+
+                    if !checkIn.words.isEmpty {
+                        FlowLayout(spacing: 8, alignment: .center) {
+                            ForEach(checkIn.words, id: \.self) { word in
+                                let bg = Feelings.position(of: word).map(PadColor.color) ?? palette.soft2
+                                Text(word)
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(palette.chipDarkInk)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 34)
+                                    .background(bg, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 20)
+            }
+
+            Button {
+                onDelete()
+            } label: {
+                Text("Delete")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(palette.danger)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(palette.soft, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+            }
+            .buttonStyle(VoidPressStyle.pill)
+            .accessibilityIdentifier("detail.delete")
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+            .padding(.bottom, 18)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(palette.bg.ignoresSafeArea())
+        .presentationDetents([.fraction(0.82), .large])
+        .presentationCornerRadius(30)
+        .presentationDragIndicator(.hidden)
     }
 }
 

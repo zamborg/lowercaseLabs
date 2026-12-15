@@ -26,13 +26,13 @@ python3 ../perf/watch-phases.py --sim-id "$ID" --out "$OUT/xcui-phases" > "$OUT/
 WATCHER=$!
 xcodebuild test-without-building -project TheVoid.xcodeproj -scheme TheVoid -configuration "$CONFIG" \
   -destination "id=$ID" -derivedDataPath "build/perf-$CONFIG" -parallel-testing-enabled NO \
-  -only-testing:TheVoidUITests/PerfTests/testLaunchToType -resultBundlePath "$OUT/launch.xcresult" > "$OUT/launch.log" 2>&1
+  -only-testing:TheVoidUITests/PerfTests/testLaunchToReadyScreen -resultBundlePath "$OUT/launch.xcresult" > "$OUT/launch.log" 2>&1
 LAUNCH=$?
 kill "$WATCHER" 2>/dev/null; wait "$WATCHER" 2>/dev/null
 SCROLL_STARTED=$(python3 -c 'import time; print(time.time())')
 xcodebuild test-without-building -project TheVoid.xcodeproj -scheme TheVoid -configuration "$CONFIG" \
   -destination "id=$ID" -derivedDataPath "build/perf-$CONFIG" -parallel-testing-enabled NO \
-  -only-testing:TheVoidUITests/PerfTests -skip-testing:TheVoidUITests/PerfTests/testLaunchToType \
+  -only-testing:TheVoidUITests/PerfTests -skip-testing:TheVoidUITests/PerfTests/testLaunchToReadyScreen \
   -resultBundlePath "$OUT/scroll-classifier.xcresult" > "$OUT/scroll-classifier.log" 2>&1
 SCROLL=$?
 xcrun xcresulttool get test-results metrics --path "$OUT/launch.xcresult" > "$OUT/launch-metrics.json"

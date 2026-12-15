@@ -46,13 +46,14 @@ final class ScreenCaptureTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
 
-        // 1. Input screen (fresh launch, keyboard up)
+        // 1. Input screen (calm launch, no keyboard)
         let input = app.textViews["input.text"]
         XCTAssertTrue(input.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 0.4)
         saveShot("input-\(mode)")
 
-        // Type realistic text and go to Tag
+        // Tap field, type realistic text, and go to Tag
+        input.tap()
         input.typeText("Long walk by the water, finally exhaled.")
         app.buttons["input.done"].tap()
 

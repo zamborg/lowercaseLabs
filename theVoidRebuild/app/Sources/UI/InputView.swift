@@ -3,7 +3,8 @@ import SwiftUI
 import UIKit
 
 /// Screen 1: Check-in input.
-/// Opens directly with keyboard up and cursor in the field (< 400 ms warm launch target).
+/// Calm launch: opens unfocused with no keyboard (placeholder, mic, camera, Done).
+/// Keyboard appears only when the user taps the text area (or when editing an existing check-in).
 @MainActor
 protocol DictationControlling: AnyObject {
     var isListening: Bool { get }
@@ -69,9 +70,10 @@ struct InputView: View {
     @Binding var text: String
     let isEditing: Bool
     let focusNonce: Int
-    var autoFocus: Bool = true
+    var autoFocus: Bool = false
     var controlHandle: InputControlHandle? = nil
     var onInputReady: () -> Void = {}
+    var onOpenCamera: () -> Void = {}
     let onDone: () -> Void
     let onOpenTimeline: () -> Void
 
@@ -88,10 +90,11 @@ struct InputView: View {
         text: Binding<String>,
         isEditing: Bool,
         focusNonce: Int,
-        autoFocus: Bool = true,
+        autoFocus: Bool = false,
         dictation: (any DictationControlling)? = nil,
         controlHandle: InputControlHandle? = nil,
         onInputReady: @escaping () -> Void = {},
+        onOpenCamera: @escaping () -> Void = {},
         onDone: @escaping () -> Void,
         onOpenTimeline: @escaping () -> Void
     ) {
@@ -102,6 +105,7 @@ struct InputView: View {
         self._dictation = State(initialValue: dictation ?? DictationController())
         self.controlHandle = controlHandle
         self.onInputReady = onInputReady
+        self.onOpenCamera = onOpenCamera
         self.onDone = onDone
         self.onOpenTimeline = onOpenTimeline
     }
@@ -187,48 +191,73 @@ struct InputView: View {
 
     private var bottomControls: some View {
         HStack(spacing: 14) {
-            Button {
-                dictation.toggle(
-                    currentText: textBridge.currentText ?? text,
-                    selection: textBridge.currentSelection ?? selection
-                ) { range, replacement in
-                    textBridge.applySpeechEdit(
-                        range: range,
-                        replacement: replacement,
-                        desiredSelection: dictation.desiredSelection
-                    )
-                }
-            } label: {
-                ZStack {
-                    if dictation.isListening {
-                        Circle()
-                            .stroke(palette.ink, lineWidth: 2)
-                            .frame(width: 64, height: 64)
-                            .scaleEffect(breathe && !reduceMotion ? 1.22 : 1.0)
-                            .opacity(breathe && !reduceMotion ? 0 : 0.65)
-                            .animation(
-                                reduceMotion ? nil : .easeOut(duration: 1.3).repeatForever(autoreverses: false),
-                                value: breathe
-                            )
-                            .onAppear { breathe = true }
-                            .onDisappear { breathe = false }
+            HStack(spacing: 10) {
+                Button {
+                    dictation.toggle(
+                        currentText: textBridge.currentText ?? text,
+                        selection: textBridge.currentSelection ?? selection
+                    ) { range, replacement in
+                        textBridge.applySpeechEdit(
+                            range: range,
+                            replacement: replacement,
+                            desiredSelection: dictation.desiredSelection
+                        )
                     }
+                } label: {
+                    ZStack {
+                        if dictation.isListening {
+                            Circle()
+                                .stroke(palette.ink, lineWidth: 2)
+                                .frame(width: 64, height: 64)
+                                .scaleEffect(breathe && !reduceMotion ? 1.22 : 1.0)
+                                .opacity(breathe && !reduceMotion ? 0 : 0.65)
+                                .animation(
+                                    reduceMotion ? nil : .easeOut(duration: 1.3).repeatForever(autoreverses: false),
+                                    value: breathe
+                                )
+                                .onAppear { breathe = true }
+                                .onDisappear { breathe = false }
+                        }
 
-                    Circle()
-                        .fill(dictation.isListening ? palette.ink : palette.soft2)
-                        .frame(width: 64, height: 64)
+                        Circle()
+                            .fill(dictation.isListening ? palette.ink : palette.soft2)
+                            .frame(width: 64, height: 64)
 
-                    Image(systemName: dictation.isListening ? "stop.fill" : "mic.fill")
-                        .font(.system(size: dictation.isListening ? 20 : 22, weight: .medium))
-                        .foregroundStyle(dictation.isListening ? palette.bg : palette.ink)
+                        Image(systemName: dictation.isListening ? "stop.fill" : "mic.fill")
+                            .font(.system(size: dictation.isListening ? 20 : 22, weight: .medium))
+                            .foregroundStyle(dictation.isListening ? palette.bg : palette.ink)
+                    }
+                    .frame(width: 64, height: 64)
                 }
-                .frame(width: 64, height: 64)
+                .buttonStyle(ProbeButtonStyle(base: VoidPressStyle.round, id: "input.mic", handle: controlHandle))
+                .opacity(dictation.isFinishing ? 0.55 : 1)
+                .disabled(dictation.isFinishing)
+                .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Dictate")
+                .accessibilityIdentifier("input.mic")
+
+                if !isEditing {
+                    Button {
+                        doneTask?.cancel()
+                        doneTask = nil
+                        dictation.cancel()
+                        onOpenCamera()
+                    } label: {
+                        Circle()
+                            .fill(palette.soft)
+                            .frame(width: 52, height: 52)
+                            .overlay {
+                                Image(systemName: "camera")
+                                    .font(.system(size: 20, weight: .medium))
+                                    .foregroundStyle(palette.mute)
+                            }
+                    }
+                    .buttonStyle(ProbeButtonStyle(base: VoidPressStyle.round, id: "input.camera", handle: controlHandle))
+                    .opacity(dictation.isFinishing ? 0.55 : 1)
+                    .disabled(dictation.isFinishing)
+                    .accessibilityLabel("Photo check-in")
+                    .accessibilityIdentifier("input.camera")
+                }
             }
-            .buttonStyle(ProbeButtonStyle(base: VoidPressStyle.round, id: "input.mic", handle: controlHandle))
-            .opacity(dictation.isFinishing ? 0.55 : 1)
-            .disabled(dictation.isFinishing)
-            .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Dictate")
-            .accessibilityIdentifier("input.mic")
 
             Button {
                 guard !dictation.isFinishing, doneTask == nil else { return }
@@ -338,14 +367,13 @@ private struct VoidTextEditor: UIViewRepresentable {
         tv.autocorrectionType = .yes
         tv.accessibilityIdentifier = "input.text"
         tv.accessibilityLabel = "How are you, right now?"
-        if autoFocus {
-            tv.onMovedToWindow = { [weak tv] in
-                guard let tv else { return }
-                if !tv.isFirstResponder {
-                    LaunchTiming.mark("focus.request")
-                    tv.becomeFirstResponder()
-                }
+        tv.onMovedToWindow = { [weak tv, weak coordinator = context.coordinator] in
+            guard let tv, let coordinator else { return }
+            if coordinator.parent.autoFocus, !tv.isFirstResponder {
+                LaunchTiming.mark("focus.request")
+                tv.becomeFirstResponder()
             }
+            coordinator.scheduleInputReadyOnNextFrame()
         }
 
         context.coordinator.textView = tv
@@ -370,15 +398,20 @@ private struct VoidTextEditor: UIViewRepresentable {
 
         if context.coordinator.lastFocusNonce != focusNonce {
             context.coordinator.lastFocusNonce = focusNonce
-            if !tv.isFirstResponder {
-                tv.becomeFirstResponder()
+            if autoFocus {
+                if !tv.isFirstResponder {
+                    tv.becomeFirstResponder()
+                }
+                let len = (tv.text as NSString).length
+                tv.selectedRange = NSRange(location: len, length: 0)
+            } else if tv.isFirstResponder {
+                tv.resignFirstResponder()
             }
-            let len = (tv.text as NSString).length
-            tv.selectedRange = NSRange(location: len, length: 0)
         }
     }
 
     static func dismantleUIView(_ tv: FocusTextView, coordinator: Coordinator) {
+        coordinator.cancelReadyLink()
         if coordinator.parent.bridge.coordinator === coordinator {
             coordinator.parent.bridge.coordinator = nil
         }
@@ -391,8 +424,8 @@ private struct VoidTextEditor: UIViewRepresentable {
         var lastFocusNonce: Int = 0
         var isUpdatingBinding = false
         private var lastAppliedIsDark: Bool?
-        private var keyboardWillShowSeen = false
         private var didEmitReady = false
+        private var readyDisplayLink: CADisplayLink?
 
         init(parent: VoidTextEditor) {
             self.parent = parent
@@ -400,6 +433,23 @@ private struct VoidTextEditor: UIViewRepresentable {
 
         deinit {
             NotificationCenter.default.removeObserver(self)
+        }
+
+        func cancelReadyLink() {
+            readyDisplayLink?.invalidate()
+            readyDisplayLink = nil
+        }
+
+        func scheduleInputReadyOnNextFrame() {
+            guard !didEmitReady, readyDisplayLink == nil else { return }
+            let link = CADisplayLink(target: self, selector: #selector(handleReadyFrame))
+            readyDisplayLink = link
+            link.add(to: .main, forMode: .common)
+        }
+
+        @objc private func handleReadyFrame() {
+            cancelReadyLink()
+            emitInputReadyIfAttached()
         }
 
         func observeKeyboard() {
@@ -419,16 +469,14 @@ private struct VoidTextEditor: UIViewRepresentable {
 
         @objc private func handleKeyboardWillShow() {
             LaunchTiming.mark("keyboard.willShow")
-            keyboardWillShowSeen = true
         }
 
         @objc private func handleKeyboardDidShow() {
             LaunchTiming.mark("keyboard.didShow")
-            checkInputReady()
         }
 
-        func checkInputReady() {
-            guard !didEmitReady, let tv = textView, tv.isFirstResponder else { return }
+        func emitInputReadyIfAttached() {
+            guard !didEmitReady, let tv = textView, tv.window != nil else { return }
             didEmitReady = true
             if let ms = LaunchTiming.inputReadyMilliseconds() {
                 tv.accessibilityValue = String(format: "launchReadyMS=%.3f", ms)
@@ -499,15 +547,6 @@ private struct VoidTextEditor: UIViewRepresentable {
 
             parent.text = updated
             parent.selection = clampedSelection
-        }
-
-        func textViewDidBeginEditing(_ textView: UITextView) {
-            // If an external hardware keyboard suppresses the software keyboard,
-            // keyboardWillShowNotification never fires; fall back only in that case.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-                guard let self, !self.keyboardWillShowSeen else { return }
-                self.checkInputReady()
-            }
         }
 
         func textView(

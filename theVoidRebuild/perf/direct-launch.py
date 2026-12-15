@@ -38,7 +38,8 @@ for i in range(6):
                 break
         time.sleep(0.05)
     assert value is not None, f'No fresh InputReady measurement for pid {pid}'
-    assert 'keyboard.didShow' in value['phasesMS'], 'No software keyboard didShow event; this is not a launch-to-keyboard measurement'
+    assert 'input.ready' in value['phasesMS'], 'No calm input.ready event recorded'
+    assert 'keyboard.didShow' not in value['phasesMS'], 'Calm launch must not open the software keyboard'
     label = 'cold-after-simulator-reboot' if i == 0 else f'warm-{i}'
     value.update(source='simctl-no-XCUI', simulator=a.sim, run=label)
     (a.out / (label + '.json')).write_text(json.dumps(value, indent=2, sort_keys=True))
