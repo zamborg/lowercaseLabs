@@ -43,7 +43,7 @@ final class CheckIn {
 
     /// The colours this check-in's dot is drawn with. This is also exactly what a
     /// `SharedDot` carries to friends: colours only, never text or words.
-    var dotColors: [OKLab] { PadColor.stops(point: point, words: words) }
+    var dotColors: [OKLab] { PadColor.stops(words: words) }
 }
 
 extension Double {

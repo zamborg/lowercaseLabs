@@ -96,7 +96,7 @@ struct EngineLaunchOptions {
             let hoursBack = index < 12 ? index : Int(random.next() % (24 * 90))
             let hour = referenceDate.addingTimeInterval(-Double(hoursBack) * 3600)
             dots.append(FriendDot(id: "fixture-dot-\(index)", friendID: friends[index % friends.count].id,
-                             hour: hour, colors: PadColor.stops(point: word.point, words: index % 5 < 2 ? [Feelings.all.first { $0.point.quadrant != word.point.quadrant && $0.point.distance(to: word.point) > 0.7 }!.name] : [])))
+                             hour: hour, colors: PadColor.stops(words: index % 5 < 2 ? [word.name, Feelings.all.first { $0.point.quadrant != word.point.quadrant && $0.point.distance(to: word.point) > 0.7 }!.name] : [word.name])))
         }
         dots.sort { $0.hour == $1.hour ? $0.id < $1.id : $0.hour < $1.hour }
         return (friends, dots)
