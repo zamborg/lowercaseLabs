@@ -109,6 +109,7 @@ These happened. Don't repeat them.
 - **A long dictation test passed while losing its last cycle.** A word-count threshold accepted the first 45 seconds of a 68-second clip. → *Put a unique sentence beyond the boundary and assert that exact tail survives.*
 - **Audio setup triggered its own route-change cleanup.** Observing every route notification canceled the mic during setCategory. → *Distinguish our category changes from a disconnected or reconfigured route.*
 - **A test passed because of a side effect of the launch screen.** The simulator's server speech route only reported available after the keyboard had woken dictation; calm launch stopped opening the keyboard and the test broke, while the app was fine. A camera test likewise depended on the simulator's leftover permission state. → *Make a test check the same condition the code checks, and pin environment state (permissions, hardware) with explicit launch arguments.*
+- **Dual-camera capture shipped proven only with fixtures, and failed on the phone.** The fixture source returned a ready pair, so nothing exercised how two free-running sensors actually deliver frames; the real path waited for both in one synchronizer delivery within 33 ms and timed out. → *Keep hardware timing decisions in a pure type and test it with the timings real hardware produces (offset, one-at-a-time, one camera silent); log each hardware step with os_log so the first device run explains itself.*
 
 When something new goes wrong, add it here in one line: what happened, and the rule it teaches.
 
