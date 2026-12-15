@@ -759,12 +759,9 @@ struct TimelineView: View {
                     try? await Task.sleep(for: .milliseconds(250))
                     continue
                 }
-                let end = min(idx + 4, targets.count)
-                while idx < end {
-                    let (id, data) = targets[idx]
-                    _ = PhotoThumbnailCache.shared.image(id: id, data: data)
-                    idx += 1
-                }
+                let (id, data) = targets[idx]
+                _ = PhotoThumbnailCache.shared.image(id: id, data: data)
+                idx += 1
                 await Task.yield()
             }
         }
@@ -867,21 +864,22 @@ private struct YouDaySection: View, Equatable {
     private var dotRowsGrid: some View {
         let dotSize: CGFloat = 28
         let gap: CGFloat = 10
-        let perRow = max(1, Int((contentWidth + gap) / (dotSize + gap)))
-        let rowCount = (day.items.count + perRow - 1) / perRow
+        let step = dotSize + gap
+        let perRow = max(1, Int((contentWidth + gap) / step))
+        let rowsHeight = CGFloat(rowCountForRowsMode) * dotSize + CGFloat(rowCountForRowsMode - 1) * gap
 
-        return VStack(alignment: .leading, spacing: gap) {
-            ForEach(0..<rowCount, id: \.self) { rowIndex in
-                let start = rowIndex * perRow
-                let end = min(start + perRow, day.items.count)
-                HStack(spacing: gap) {
-                    ForEach(start..<end, id: \.self) { idx in
-                        let item = day.items[idx]
-                        dotButton(item: item, size: dotSize)
-                    }
-                }
+        return ZStack(alignment: .topLeading) {
+            ForEach(Array(day.items.enumerated()), id: \.element.id) { idx, item in
+                let row = idx / perRow
+                let col = idx % perRow
+                dotButton(item: item, size: dotSize)
+                    .position(
+                        x: CGFloat(col) * step + dotSize / 2,
+                        y: CGFloat(row) * step + dotSize / 2
+                    )
             }
         }
+        .frame(width: contentWidth, height: rowsHeight, alignment: .topLeading)
     }
 
     private var timeOfDayStrip: some View {
