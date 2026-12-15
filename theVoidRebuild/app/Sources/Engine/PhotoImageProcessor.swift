@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 /// CPU-only image work. Every source reaches this same save path. No original
 /// metadata dictionaries are copied into the newly encoded images.
 enum PhotoImageProcessor {
-    static let thumbnailPixels = 96 // 28pt timeline dot @3x; larger UI uses full data.
+    static let thumbnailPixels = 96 // Includes the outward inset; still covers a 28pt base circle @3x.
+    static let thumbnailCanvasScale: CGFloat = 1 + 0.46 * 0.22
     static func prepare(_ pair: CapturedPhotoPair) throws -> CheckInPhotos {
         let back = try decoded(pair.backData, maxPixels: 2048)
         let front = try decoded(pair.frontData, maxPixels: 2048)
@@ -77,12 +78,17 @@ enum PhotoImageProcessor {
                 bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw PhotoCaptureError.invalidImage }
         context.interpolationQuality = .high
-        let big = CGRect(x: side * 0.03, y: 0, width: side * 0.97, height: side * 0.97)
-        let small = CGRect(x: 0, y: side * 0.62, width: side * 0.38, height: side * 0.38)
+        // .dot.ph: a full back circle, front diameter 46%, translated outward
+        // by 22% of its own diameter at bottom-right. Include the entire overflow.
+        let diameter = side / thumbnailCanvasScale
+        let frontDiameter = diameter * 0.46
+        let big = CGRect(x: 0, y: side - diameter, width: diameter, height: diameter)
+        let small = CGRect(x: side - frontDiameter, y: 0, width: frontDiameter, height: frontDiameter)
         draw(back, in: big, context: context)
         // A transparent ring takes the actual light/dark screen's background colour.
         context.saveGState(); context.setBlendMode(.clear)
-        context.fillEllipse(in: small.insetBy(dx: -2, dy: -2)); context.restoreGState()
+        let ring = diameter * (1.5 / 28) // Prototype's 1.5pt separator at the largest 28pt dot.
+        context.fillEllipse(in: small.insetBy(dx: -ring, dy: -ring)); context.restoreGState()
         draw(front, in: small, context: context)
         guard let image = context.makeImage() else { throw PhotoCaptureError.invalidImage }
         return image
