@@ -2,6 +2,15 @@
   {
     "attributes" : [
       {
+        "class" : "NSData",
+        "externalBinary" : true,
+        "name" : "backPhotoData",
+        "optional" : true,
+        "transformer" : "",
+        "transient" : false,
+        "type" : 1000
+      },
+      {
         "class" : "NSDate",
         "externalBinary" : false,
         "name" : "createdAt",
@@ -18,6 +27,15 @@
         "transformer" : "",
         "transient" : false,
         "type" : 500
+      },
+      {
+        "class" : "NSData",
+        "externalBinary" : true,
+        "name" : "frontPhotoData",
+        "optional" : true,
+        "transformer" : "",
+        "transient" : false,
+        "type" : 1000
       },
       {
         "class" : "NSUUID",
@@ -45,6 +63,15 @@
         "transformer" : "",
         "transient" : false,
         "type" : 800
+      },
+      {
+        "class" : "NSData",
+        "externalBinary" : false,
+        "name" : "photoThumbnailData",
+        "optional" : true,
+        "transformer" : "",
+        "transient" : false,
+        "type" : 1000
       },
       {
         "class" : "NSNumber",
