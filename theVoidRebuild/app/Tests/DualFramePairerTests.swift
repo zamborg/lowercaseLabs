@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import TheVoid
 
@@ -56,4 +57,24 @@ final class DualFramePairerTests: XCTestCase {
         guard case .pair(let back, let front, _) = outcome else { return XCTFail("Expected a fresh pair, got \(String(describing: outcome))") }
         XCTAssertEqual(back, "b1"); XCTAssertEqual(front, "f2")
     }
+
+    /// The person sees which camera failed instead of a generic message.
+    @MainActor func testStalledCameraHintNamesTheCamera() async {
+        let source = StallingSource()
+        let controller = PhotoCaptureController(source: source, authorization: { .authorized }, supportsMultiCam: { true })
+        await controller.start()
+        await controller.capture()
+        XCTAssertEqual(controller.state, .failed)
+        XCTAssertEqual(controller.hintMessage, "The front camera didn't respond. Try again.")
+    }
+}
+
+@MainActor private final class StallingSource: PhotoCaptureSource {
+    let requiresCameraPermission = true
+    var backPreviewLayer: AVCaptureVideoPreviewLayer? { nil }
+    var frontPreviewLayer: AVCaptureVideoPreviewLayer? { nil }
+    var fixturePreviewPair: CapturedPhotoPair? { nil }
+    func start() async throws {}
+    func capture() async throws -> CapturedPhotoPair { throw PhotoCaptureError.frontCameraStalled }
+    func stop() async {}
 }
