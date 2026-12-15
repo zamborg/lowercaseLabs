@@ -60,6 +60,7 @@ final class FlowTests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let textView = app.textViews["input.text"]
         XCTAssertTrue(textView.waitForExistence(timeout: 5))
+        textView.tap()
         textView.typeText("Before dictation")
         app.buttons["input.mic"].tap()
         for _ in 0..<2 {   // microphone, then speech recognition, if the system asks
@@ -82,7 +83,8 @@ final class FlowTests: XCTestCase {
 
         let textView = app.textViews["input.text"]
         XCTAssertTrue(textView.waitForExistence(timeout: 5))
-        // Cursor should already be in the field without needing an extra tap.
+        // Calm launch: tap the field to open the keyboard and type.
+        textView.tap()
         textView.typeText("Quiet afternoon walk")
 
         let doneButton = app.buttons["input.done"]
@@ -116,9 +118,9 @@ final class FlowTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(dots.count, 1)
     }
 
-    /// Binding requirement from Zubin:
-    /// Timeline -> one tap (timeline.new) -> fresh, empty, focused input (never stale/edit draft).
-    func testTimelineNewOpensEmptyFocusedInput() {
+    /// Binding requirement from Zubin (updated in VOID-FIX3):
+    /// Timeline -> one tap (timeline.new) -> fresh, empty, unfocused input (never stale/edit draft, no keyboard until tapped).
+    func testTimelineNewOpensEmptyUnfocusedInput() {
         let app = launch(args: ["-inMemory", "-seed", "12", "-openTimeline"])
         XCTAssertTrue(app.scrollViews["timeline.scroll"].waitForExistence(timeout: 5))
 
@@ -136,7 +138,7 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(editInput.waitForExistence(timeout: 5))
         app.buttons["input.toTimeline"].tap()
 
-        // Now from the timeline, ONE tap on timeline.new must open a blank, focused input.
+        // Now from the timeline, ONE tap on timeline.new must open a blank, unfocused input.
         let newButton = app.buttons["timeline.new"]
         XCTAssertTrue(newButton.waitForExistence(timeout: 5))
         newButton.tap()
@@ -145,8 +147,10 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(freshInput.waitForExistence(timeout: 5))
         let existingValue = (freshInput.value as? String) ?? ""
         XCTAssertTrue(existingValue.isEmpty, "Expected fresh empty input, got: '\(existingValue)'")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Fresh check-in from + must not open keyboard automatically")
 
-        // Verify keyboard focus by typing immediately without tapping the field first.
+        // Tap the field to focus and type.
+        freshInput.tap()
         freshInput.typeText("Fresh thought")
         XCTAssertEqual(freshInput.value as? String, "Fresh thought")
     }
@@ -157,6 +161,7 @@ final class FlowTests: XCTestCase {
 
         let input = app.textViews["input.text"]
         XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
         input.typeText("Original note")
         app.buttons["input.done"].tap()
         XCTAssertTrue(app.otherElements["tag.pad"].waitForExistence(timeout: 5))
@@ -191,6 +196,7 @@ final class FlowTests: XCTestCase {
 
         let input = app.textViews["input.text"]
         XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
         input.typeText("Ephemeral thought")
         app.buttons["input.done"].tap()
         XCTAssertTrue(app.otherElements["tag.pad"].waitForExistence(timeout: 5))
@@ -232,6 +238,7 @@ final class FlowTests: XCTestCase {
 
         let input = app.textViews["input.text"]
         XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
         input.typeText("Overwhelmed and jittery before the demo")
         app.buttons["input.done"].tap()
 
@@ -537,7 +544,7 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.textViews["input.text"].exists)
     }
 
-    /// Verifies -measureLaunch exposes process-start-to-keyboard-ready milliseconds on input.text.
+    /// Verifies -measureLaunch exposes process-start-to-ready-screen milliseconds on input.text.
     func testMeasureLaunchExposesTiming() {
         let app = launch(args: ["-inMemory", "-measureLaunch"])
         let input = app.textViews["input.text"]

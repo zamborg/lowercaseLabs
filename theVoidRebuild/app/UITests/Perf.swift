@@ -1,18 +1,18 @@
 import XCTest
 
 /// Run optimized builds for shipping evidence. All launch numbers are read from
-/// the app's kernel process-start timestamp at UIKit keyboard readiness; XCUI
+/// the app's kernel process-start timestamp at first interactive ready frame; XCUI
 /// command overhead is not included. First launch after a rig reboot is labelled
 /// separately by the external run, never assumed to be a device cold launch.
 @MainActor final class PerfTests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    func testLaunchToType() throws {
+    func testLaunchToReadyScreen() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-measureLaunch"]
         app.launch()
         let first = try readyMilliseconds(app)
-        screenshot(app, name: "perf-input-keyboard-ready")
+        screenshot(app, name: "perf-input-ready-screen")
         app.terminate()
         var samples: [Double] = []
         let options = XCTMeasureOptions()
@@ -21,15 +21,15 @@ import XCTest
         measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true), readyInterval], options: options) {
             app.launch()
             do { samples.append(try readyMilliseconds(app)) }
-            catch { XCTFail("Missing process-to-keyboard measurement: \(error)") }
+            catch { XCTFail("Missing process-to-ready-screen measurement: \(error)") }
             app.terminate()
         }
         // XCTest may execute a discarded warm-up iteration; report the five measured launches.
         let warm = Array(samples.suffix(5)).sorted()
         XCTAssertEqual(warm.count, 5)
         let median = warm[2]
-        evidence("LAUNCH_EVIDENCE kernel-process-start-to-keyboard-ms first=\(first) warm5=\(warm) median=\(median); first is cold only when externally run first after simulator reboot")
-        XCTAssertLessThan(median, 400, "SPEC warm launch-to-type budget; physical A16 remains unmeasured")
+        evidence("LAUNCH_EVIDENCE kernel-process-start-to-ready-screen-ms first=\(first) warm5=\(warm) median=\(median); calm launch without keyboard; first is cold only when externally run first after simulator reboot")
+        XCTAssertLessThan(median, 400, "SPEC warm launch-to-ready budget; physical A16 remains unmeasured")
     }
 
     func testScrollRows2000MixedDots() throws { try scroll(mode: "rows") }
@@ -41,6 +41,7 @@ import XCTest
         app.launch()
         let field = app.textViews["input.text"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
         field.typeText("I feel grateful for my family.")
         let options = XCTMeasureOptions()
         options.iterationCount = 5
@@ -87,7 +88,13 @@ import XCTest
     private func readyMilliseconds(_ app: XCUIApplication) throws -> Double {
         let field = app.textViews["input.text"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Software keyboard must be visibly up")
+        let mic = app.buttons["input.mic"]
+        let camera = app.buttons["input.camera"]
+        let done = app.buttons["input.done"]
+        XCTAssertTrue(mic.waitForExistence(timeout: 5) && mic.isHittable, "Mic button must be hittable on ready screen")
+        XCTAssertTrue(camera.waitForExistence(timeout: 5) && camera.isHittable, "Camera button must be hittable on ready screen")
+        XCTAssertTrue(done.exists && done.isHittable, "Done button must be hittable on ready screen")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Calm launch must not open the software keyboard")
         let measured = NSPredicate { object, _ in
             guard let element = object as? XCUIElement, let value = element.value as? String else { return false }
             return value.hasPrefix("launchReadyMS=")

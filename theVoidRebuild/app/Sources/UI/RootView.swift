@@ -51,6 +51,7 @@ struct RootView: View {
                     text: $draftText,
                     isEditing: editingCheckIn != nil,
                     focusNonce: inputFocusNonce,
+                    autoFocus: editingCheckIn != nil,
                     onInputReady: warmClassifierIfNeeded,
                     onDone: {
                         warmClassifierIfNeeded()
@@ -136,7 +137,7 @@ struct RootView: View {
 
     // MARK: - Navigation Actions
 
-    /// Opens a fresh, empty check-in input with the keyboard up (never pre-filled or an edit draft).
+    /// Opens a fresh, empty, unfocused check-in input (calm launch; never pre-filled or an edit draft).
     private func openFreshInput() {
         editingCheckIn = nil
         draftText = ""
