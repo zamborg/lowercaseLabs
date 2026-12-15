@@ -19,6 +19,9 @@ struct CheckInPhotos: Sendable, Equatable {
 
 @MainActor final class PhotoThumbnailCache {
     static let shared = PhotoThumbnailCache()
+    /// Render the PNG at dotSize * canvasScale, top-leading inside a dotSize frame;
+    /// its back circle then stays dotSize while the front circle extends outward.
+    static let canvasScale = PhotoImageProcessor.thumbnailCanvasScale
     private final class Entry {
         let data: Data
         let image: UIImage

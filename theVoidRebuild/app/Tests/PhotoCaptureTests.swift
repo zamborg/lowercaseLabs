@@ -95,7 +95,14 @@ final class PhotoCaptureTests: XCTestCase {
     }
     @MainActor func testRealDualCameraPairOnlyOnSupportedAuthorizedHardware() async throws {
         print("PHOTO_RIG multicam_supported=\(AVCaptureMultiCamSession.isMultiCamSupported) camera_authorization=\(AVCaptureDevice.authorizationStatus(for: .video).rawValue)")
-        guard AVCaptureMultiCamSession.isMultiCamSupported else { throw XCTSkip("No dual-camera hardware on this rig. Fixture capture is not real camera evidence.") }
+        let devices = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera], mediaType: .video, position: .unspecified).devices
+        let back = devices.first { $0.position == .back }
+        let front = devices.first { $0.position == .front }
+        print("PHOTO_RIG discovered_back=\(back != nil) discovered_front=\(front != nil)")
+        guard let back, let front, back.uniqueID != front.uniqueID else {
+            throw XCTSkip("Discovery found no distinct back/front camera pair. No real capture was run; fixture capture is not hardware evidence.")
+        }
+        guard AVCaptureMultiCamSession.isMultiCamSupported else { throw XCTSkip("These cameras do not support simultaneous capture. No real capture was run.") }
         guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { throw XCTSkip("Camera not already authorized. No real capture was run.") }
         let source = LivePhotoCaptureSource()
         try await source.start()

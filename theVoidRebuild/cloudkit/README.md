@@ -129,8 +129,12 @@ camera samples are substituted in that save-path test. No photo or thumbnail can
 enter SharedDotPayload (id/hour/colors) or SharedDot (id/ownerId/createdAt/colors).
 
 Both live and fixture pairs use CheckInPhotos.prepare at save. The CPU processor
-creates one 96×96 transparent PNG containing the two circles; the fixture is 6,178
-bytes. This covers a 28pt timeline dot at 3×. Larger tag/detail images use full data.
+creates one 96×96 transparent PNG containing the dot's back circle plus a 46%-diameter
+front circle at bottom-right, translated outward by 22% of its own size. The separator
+is cut out with blend .clear. The fixture PNG is 5,855 bytes on iOS 26.5 simulator.
+The full canvas includes overflow; render at dotSize × PhotoThumbnailCache.canvasScale
+(1.1012), top-leading in a dotSize frame. The back circle has ~87px across, covering a
+28pt timeline dot at 3×. Larger tag/detail images use full data.
 Full images are orientation-normalized JPEGs, capped at 2048px on the longest side.
 The live multicam source selects up to 1920×1080 per camera, rotates portrait frames
 when supported, and tries lower supported formats at maximum width 1280/640 if the
