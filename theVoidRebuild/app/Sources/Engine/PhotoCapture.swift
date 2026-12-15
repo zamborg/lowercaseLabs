@@ -12,7 +12,7 @@ import UIKit
     func stop() async
 }
 
-enum PhotoCaptureError: Error, Equatable { case unsupported, unavailable, cancelled, timedOut, invalidImage }
+enum PhotoCaptureError: Error, Equatable { case unsupported, unavailable, cancelled, timedOut, invalidImage, backCameraStalled, frontCameraStalled }
 
 enum PhotoFixtureImages {
     static func load() throws -> CapturedPhotoPair {

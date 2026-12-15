@@ -16,6 +16,7 @@ final class MultiCameraCapture: NSObject, AVCaptureDataOutputSynchronizerDelegat
     private var synchronizer: AVCaptureDataOutputSynchronizer?
     private var configured = false
     private var pending: (id: UUID, continuation: CheckedContinuation<CapturedPhotoPair, Error>)?
+    private var pairer = DualFramePairer<CMSampleBuffer>()
     private lazy var renderer = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
 
     override init() {
@@ -60,9 +61,8 @@ final class MultiCameraCapture: NSObject, AVCaptureDataOutputSynchronizerDelegat
                     guard session.isRunning, pending == nil else { reply.resume(throwing: PhotoCaptureError.unavailable); return }
                     let id = UUID()
                     pending = (id, reply)
-                    frameQueue.asyncAfter(deadline: .now() + 3) { [self] in
-                        if pending?.id == id { finish(.failure(PhotoCaptureError.timedOut)) }
-                    }
+                    pairer.begin(at: Self.hostNow())
+                    scheduleTick(id)
                 }
             }
         } onCancel: {
@@ -123,22 +123,34 @@ final class MultiCameraCapture: NSObject, AVCaptureDataOutputSynchronizerDelegat
     }
 
     func dataOutputSynchronizer(_ synchronizer: AVCaptureDataOutputSynchronizer, didOutput collection: AVCaptureSynchronizedDataCollection) {
-        guard pending != nil,
-              let back = collection.synchronizedData(for: backOutput) as? AVCaptureSynchronizedSampleBufferData,
-              let front = collection.synchronizedData(for: frontOutput) as? AVCaptureSynchronizedSampleBufferData,
-              !back.sampleBufferWasDropped, !front.sampleBufferWasDropped else { return }
-        let b = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(back.sampleBuffer))
-        let f = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(front.sampleBuffer))
-        // Both images must belong to the same 30fps frame window; never use a
-        // previously cached front image or two independent still-photo requests.
-        guard abs(b - f) <= 1.0 / 30 else { return }
-        do {
-            let pair = CapturedPhotoPair(backData: try imageData(back.sampleBuffer), frontData: try imageData(front.sampleBuffer))
-            #if DEBUG
-            print("PHOTO_CAPTURE synchronized_pair_skew_ms=\(abs(b - f) * 1000)")
-            #endif
-            finish(.success(pair))
-        } catch { finish(.failure(error)) }
+        guard pending != nil else { return }
+        let back = (collection.synchronizedData(for: backOutput) as? AVCaptureSynchronizedSampleBufferData).map(Self.sample)
+        let front = (collection.synchronizedData(for: frontOutput) as? AVCaptureSynchronizedSampleBufferData).map(Self.sample)
+        handle(pairer.receive(back: back, front: front))
+    }
+    private static func sample(_ data: AVCaptureSynchronizedSampleBufferData) -> DualFramePairer<CMSampleBuffer>.Sample {
+        .init(time: CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(data.sampleBuffer)), frame: data.sampleBuffer, dropped: data.sampleBufferWasDropped)
+    }
+    private static func hostNow() -> Double { CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock())) }
+    private func scheduleTick(_ id: UUID) {
+        frameQueue.asyncAfter(deadline: .now() + 0.1) { [self] in
+            guard pending?.id == id else { return }
+            if let outcome = pairer.tick(now: Self.hostNow()) { handle(outcome) } else { scheduleTick(id) }
+        }
+    }
+    private func handle(_ outcome: DualFramePairer<CMSampleBuffer>.Outcome?) {
+        switch outcome {
+        case nil: return
+        case .failed(let error): finish(.failure(error))
+        case .pair(let back, let front, let skew):
+            do {
+                let pair = CapturedPhotoPair(backData: try imageData(back), frontData: try imageData(front))
+                #if DEBUG
+                print("PHOTO_CAPTURE synchronized_pair_skew_ms=\(skew * 1000)")
+                #endif
+                finish(.success(pair))
+            } catch { finish(.failure(error)) }
+        }
     }
     private func imageData(_ sample: CMSampleBuffer) throws -> Data {
         guard let buffer = CMSampleBufferGetImageBuffer(sample),
@@ -148,6 +160,7 @@ final class MultiCameraCapture: NSObject, AVCaptureDataOutputSynchronizerDelegat
     private func finish(_ result: Result<CapturedPhotoPair, Error>) {
         guard let request = pending else { return }
         pending = nil // Release ownership before resuming the caller.
+        pairer.cancel()
         request.continuation.resume(with: result)
     }
 }
