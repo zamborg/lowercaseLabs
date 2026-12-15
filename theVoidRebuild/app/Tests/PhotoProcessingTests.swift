@@ -26,6 +26,18 @@ final class PhotoProcessingTests: XCTestCase {
         XCTAssertEqual(thumbnail[kCGImagePropertyPixelHeight] as? Int, 96)
         print("PHOTO_EVIDENCE synthetic live-size sample thumbnail_bytes=\(prepared.thumbnailData.count)")
     }
+
+    func testPhotoDotGeometryUsesBottomRightFrontCircleAndTransparentRing() async throws {
+        // Red back / blue front makes the prototype geometry observable in pixels.
+        let photos = try await CheckInPhotos.prepare(PhotoTestImages.pair())
+        let front = try PhotoTestImages.pixel(photos.thumbnailData, x: 76, y: 76)
+        let oldInset = try PhotoTestImages.pixel(photos.thumbnailData, x: 20, y: 20)
+        let ring = try PhotoTestImages.pixel(photos.thumbnailData, x: 76, y: 54)
+        XCTAssertGreaterThan(front.blue, front.red * 2, "The bottom-right inset centre must be the front photo")
+        XCTAssertEqual(front.alpha, 255)
+        XCTAssertGreaterThan(oldInset.red, oldInset.blue * 2, "The capture-screen top-left inset must not be used for the dot")
+        XCTAssertEqual(ring.alpha, 0, "The separating ring must reveal either light or dark background")
+    }
     @MainActor func testLiveCaptureBoundaryUsesTheSamePreparedDiskSaveAndPrivateProjection() async throws {
         // Substitute only hardware samples, never the prepare/save/thumbnail pipeline.
         let source = InjectedPhotoSource(pair: try PhotoTestImages.pair())
@@ -113,6 +125,17 @@ enum PhotoTestImages {
             kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFArtist: "private author"]] as CFDictionary)
         XCTAssertTrue(CGImageDestinationFinalize(dest))
         return data as Data
+    }
+    static func pixel(_ data: Data, x: Int, y: Int) throws -> (red: Int, blue: Int, alpha: Int) {
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
+            bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        let offset = y * context.bytesPerRow + x * 4
+        return (Int(bytes[offset]), Int(bytes[offset + 2]), Int(bytes[offset + 3]))
     }
     static func properties(_ data: Data) throws -> [CFString: Any] {
         let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
