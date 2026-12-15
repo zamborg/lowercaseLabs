@@ -127,6 +127,7 @@ struct TimelineView: View {
     @State private var overscrollArmed = false
     @State private var pinYouBottom = false
     @State private var pinFriendsBottom = false
+    @State private var didAnchorLargeTimeline = false
     @State private var pinResetTask: Task<Void, Never>?
     @State private var thumbWarmTask: Task<Void, Never>?
     @State private var pullHaptic = UIImpactFeedbackGenerator(style: .light)
@@ -382,11 +383,6 @@ struct TimelineView: View {
                 .onAppear {
                     scrollToNewestDayIfLarge(proxy: proxy)
                 }
-                .task(id: youDays.last?.id) {
-                    await Task.yield()
-                    guard !Task.isCancelled, !isUserDraggingScroll else { return }
-                    scrollToNewestDayIfLarge(proxy: proxy)
-                }
                 .onChange(of: mode) { _, _ in
                     guard youScrubber.progress > 0.9 || youScrubber.maxOffsetY <= 24 else { return }
                     scrollToNewestDayIfLarge(proxy: proxy)
@@ -421,6 +417,10 @@ struct TimelineView: View {
                     youScrubber.maxOffsetY = snap.maxOffsetY
                     if !youScrubber.isDragging {
                         youScrubber.progress = snap.progress
+                    }
+                    if !didAnchorLargeTimeline && youDays.count > 20 && !isUserDraggingScroll && snap.contentHeight > snap.containerHeight {
+                        didAnchorLargeTimeline = true
+                        scrollToNewestDayIfLarge(proxy: proxy)
                     }
                     if pinYouBottom && !isUserDraggingScroll && snap.bottomOverscroll < -1 {
                         if youDays.count > 20 {
