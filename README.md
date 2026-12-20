@@ -1,6 +1,8 @@
 # lowercaseLabs
 lowercaseLabs 
 
+**The Void (`theVoidLocal`) is deprecated.** The project has moved entirely to [Void (`theVoidRebuild`)](theVoidRebuild/).
+
 ## Directory Tree
 
 ```text
