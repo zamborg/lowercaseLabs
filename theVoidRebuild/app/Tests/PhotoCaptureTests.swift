@@ -4,6 +4,32 @@ import XCTest
 @testable import TheVoid
 
 final class PhotoCaptureTests: XCTestCase {
+    func testVirtualZoomPresetsUseWideLensAsOneTimes() {
+        let zoom = PhotoZoom(switchOvers: [2, 10], hasUltraWide: true, range: 1...24)
+        XCTAssertEqual(zoom.presets, [1, 2, 10])
+        XCTAssertEqual(zoom.wideFactor, 2)
+        XCTAssertEqual(zoom.presets.map(zoom.label(for:)), ["0.5×", "1×", "5×"])
+    }
+
+    func testWideZoomUsesDigitalPresetAndClampsToDeviceRange() {
+        let zoom = PhotoZoom(switchOvers: [], hasUltraWide: false, range: 1...1.5)
+        XCTAssertEqual(zoom.presets, [1, 1.5])
+        XCTAssertEqual(zoom.clamp(0.5), 1)
+        XCTAssertEqual(zoom.clamp(5), 1.5)
+        XCTAssertEqual(PhotoZoom(switchOvers: [], hasUltraWide: false, range: 1...1).presets, [1])
+        XCTAssertEqual(PhotoZoom(switchOvers: [], hasUltraWide: false, range: 1...8).presets, [1, 2])
+    }
+
+    @MainActor func testFixtureZoomStartsWideAndAcceptsClampedSelection() async {
+        let controller = PhotoCaptureController(source: FixturePhotoCaptureSource())
+        await controller.start()
+        XCTAssertEqual(controller.currentZoom, 2)
+        await controller.setZoom(4, animated: true)
+        XCTAssertEqual(controller.currentZoom, 4)
+        await controller.setZoom(0, animated: false)
+        XCTAssertEqual(controller.currentZoom, 1)
+    }
+
     @MainActor func testDeniedAndRestrictedCameraDoNotStartHardware() async {
         for status in [AVAuthorizationStatus.denied, .restricted] {
             let source = InjectedPhotoSource(pair: CapturedPhotoPair(backData: Data(), frontData: Data()), requiresCameraPermission: true)

@@ -62,6 +62,8 @@ struct TimelineView: View {
     let undoToastVisible: Bool
     let onUndoDelete: () -> Void
     let onNewCheckIn: () -> Void
+    let onOpenCamera: () -> Void
+    let onDictate: () -> Void
     let onSelectCheckIn: (CheckIn) -> Void
     let onSelectFriendDot: (FriendDot, String) -> Void
     let onOpenSettings: () -> Void
@@ -86,6 +88,8 @@ struct TimelineView: View {
         undoToastVisible: Bool,
         onUndoDelete: @escaping () -> Void,
         onNewCheckIn: @escaping () -> Void,
+        onOpenCamera: @escaping () -> Void,
+        onDictate: @escaping () -> Void,
         onSelectCheckIn: @escaping (CheckIn) -> Void,
         onSelectFriendDot: @escaping (FriendDot, String) -> Void,
         onOpenSettings: @escaping () -> Void,
@@ -100,6 +104,8 @@ struct TimelineView: View {
         self.undoToastVisible = undoToastVisible
         self.onUndoDelete = onUndoDelete
         self.onNewCheckIn = onNewCheckIn
+        self.onOpenCamera = onOpenCamera
+        self.onDictate = onDictate
         self.onSelectCheckIn = onSelectCheckIn
         self.onSelectFriendDot = onSelectFriendDot
         self.onOpenSettings = onOpenSettings
@@ -170,7 +176,11 @@ struct TimelineView: View {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
 
-                    fabButton
+                    HStack(spacing: 12) {
+                        shortcutButton("camera", label: "Photo check-in", identifier: "timeline.camera", action: onOpenCamera)
+                        fabButton
+                        shortcutButton("mic.fill", label: "Dictate check-in", identifier: "timeline.mic", action: onDictate)
+                    }
                 }
                 .padding(.bottom, 18)
                 .animation(VoidMotion.spring(reduceMotion: reduceMotion), value: undoToastVisible)
@@ -559,6 +569,19 @@ struct TimelineView: View {
         .padding(.horizontal, 18)
         .frame(height: 42)
         .background(palette.ink, in: Capsule())
+    }
+
+    private func shortcutButton(_ icon: String, label: String, identifier: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 21, weight: .medium))
+                .foregroundStyle(palette.ink)
+                .frame(width: 52, height: 52)
+                .background(palette.soft2, in: Circle())
+        }
+        .buttonStyle(VoidPressStyle.round)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
     }
 
     private var fabButton: some View {

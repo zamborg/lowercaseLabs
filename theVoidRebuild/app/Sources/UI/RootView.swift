@@ -28,6 +28,8 @@ struct RootView: View {
     @State private var isSavingPhoto = false
     @State private var editingCheckIn: CheckIn?
     @State private var inputFocusNonce: Int = 0
+    @State private var startsDictation = false
+    @State private var cameraOrigin: Screen = .input
     @State private var newlySavedID: UUID?
     @State private var timelineRevision: Int = 0
     @State private var warmedClassifier = false
@@ -55,8 +57,14 @@ struct RootView: View {
                     isEditing: editingCheckIn != nil,
                     focusNonce: inputFocusNonce,
                     autoFocus: editingCheckIn != nil,
-                    onInputReady: warmClassifierIfNeeded,
+                    startsDictation: startsDictation,
+                    capturedPhotos: capturedPhotos,
+                    onInputReady: {
+                        startsDictation = false
+                        warmClassifierIfNeeded()
+                    },
                     onOpenCamera: {
+                        cameraOrigin = .input
                         warmClassifierIfNeeded()
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
                             screen = .camera
@@ -82,13 +90,13 @@ struct RootView: View {
                     caption: draftText,
                     onClose: {
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                            screen = .input
+                            screen = cameraOrigin
                         }
                     },
                     onKeep: { pair in
                         capturedPhotos = pair
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                            screen = .tag
+                            screen = cameraOrigin == .timeline ? .input : .tag
                         }
                     }
                 )
@@ -101,7 +109,7 @@ struct RootView: View {
                     initialShared: editingCheckIn?.isShared,
                     capturedPhotos: capturedPhotos,
                     onBack: {
-                        if capturedPhotos != nil {
+                        if capturedPhotos != nil && cameraOrigin == .input {
                             capturedPhotos = nil
                             withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
                                 screen = .camera
@@ -125,6 +133,8 @@ struct RootView: View {
                     undoToastVisible: pendingDeleteCheckIn != nil,
                     onUndoDelete: undoPendingDelete,
                     onNewCheckIn: openFreshInput,
+                    onOpenCamera: openFreshCamera,
+                    onDictate: openFreshDictation,
                     onSelectCheckIn: { checkIn in
                         selectedCheckIn = checkIn
                     },
@@ -199,12 +209,34 @@ struct RootView: View {
 
     // MARK: - Navigation Actions
 
-    /// Opens a fresh, empty, unfocused check-in input (calm launch; never pre-filled or an edit draft).
-    private func openFreshInput() {
+    private func resetDraft() {
         editingCheckIn = nil
         capturedPhotos = nil
         draftText = ""
         inputFocusNonce += 1
+        startsDictation = false
+    }
+
+    /// Opens a fresh, empty, unfocused check-in input (calm launch; never pre-filled or an edit draft).
+    private func openFreshInput() {
+        resetDraft()
+        withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+            screen = .input
+        }
+    }
+
+    private func openFreshCamera() {
+        resetDraft()
+        cameraOrigin = .timeline
+        warmClassifierIfNeeded()
+        withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+            screen = .camera
+        }
+    }
+
+    private func openFreshDictation() {
+        resetDraft()
+        startsDictation = true
         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
             screen = .input
         }

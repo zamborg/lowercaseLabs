@@ -217,6 +217,8 @@ final class TagDotColorTests: XCTestCase {
                 undoToastVisible: false,
                 onUndoDelete: {},
                 onNewCheckIn: {},
+                onOpenCamera: {},
+                onDictate: {},
                 onSelectCheckIn: { _ in },
                 onSelectFriendDot: { _, _ in },
                 onOpenSettings: {}
