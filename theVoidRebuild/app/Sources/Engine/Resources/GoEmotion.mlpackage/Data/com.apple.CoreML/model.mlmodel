@@ -1,6559 +1,0 @@
-	¼
-
-	input_ids
-*
-` €
-
-attention_mask
-*
-` €R
-probabilities
-*
- €¢ä
-y28-label GoEmotions classifier; 6-layer MiniLMv2; 96 byte-BPE tokens; int4 embeddings/int8 matrices, float32 CPU compute.Iminuva (GoEmotions fine-tune), Microsoft/Nils Reimers (MiniLMv2 backbone)"
-Apache-2.0¢l
-sourcebhttps://huggingface.co/minuva/MiniLMv2-goemotions-v2/tree/3e59ad6fd4ae23daec0df463e2734d8ddf0039a8¢-
-$com.github.apple.coremltools.version8.3.0¢3
-#com.github.apple.coremltools.sourcetorch==2.7.0¢:
-+com.github.apple.coremltools.source_dialectTorchScript²¼‰¼
-mainÿ»
-
-	input_ids
-
-
-`
-$
-attention_mask
-
-
-`CoreML8«»
-CoreML8ž»probabilitiesÛ
-constexpr_blockwise_shift_scaleG
-data?
-=;
-
-Ùˆ
-€*"
-@model_path/weights/weight.bin@J
-scaleA
-?=
-
-Ùˆ
-*%
-@model_path/weights/weight.binÀ†ÍR
-9model_roberta_embeddings_word_embeddings_weight_quantized
-
-Ùˆ
-€*O
-nameG
-?
-=";
-9model_roberta_embeddings_word_embeddings_weight_quantizedã
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-‚
-€*%
-@model_path/weights/weight.binÀ¨àI
-scale@
-><
-
-‚
-*%
-@model_path/weights/weight.bin€¯ìU
-=model_roberta_embeddings_position_embeddings_weight_quantized
-
-‚
-€*S
-nameK
-C
-A"?
-=model_roberta_embeddings_position_embeddings_weight_quantized¿
-const8
-'model_roberta_embeddings_LayerNorm_bias
-
-€*=
-name5
--
-+")
-'model_roberta_embeddings_LayerNorm_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€ÀìÃ
-const:
-)model_roberta_embeddings_LayerNorm_weight
-
-€*?
-name7
-/
--"+
-)model_roberta_embeddings_LayerNorm_weight*=
-val6
-
-€*%
-@model_path/weights/weight.binÀÌìß
-constH
-7model_roberta_encoder_layer_0_attention_self_query_bias
-
-€*M
-nameE
-=
-;"9
-7model_roberta_encoder_layer_0_attention_self_query_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€Ùìï
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀåìI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€æõ[
-Cmodel_roberta_encoder_layer_0_attention_self_query_weight_quantized
-
-€
-€*Y
-nameQ
-I
-G"E
-Cmodel_roberta_encoder_layer_0_attention_self_query_weight_quantizedÛ
-constF
-5model_roberta_encoder_layer_0_attention_self_key_bias
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_0_attention_self_key_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀòõë
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€ÿõI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀÿþY
-Amodel_roberta_encoder_layer_0_attention_self_key_weight_quantized
-
-€
-€*W
-nameO
-G
-E"C
-Amodel_roberta_encoder_layer_0_attention_self_key_weight_quantizedß
-constH
-7model_roberta_encoder_layer_0_attention_self_value_bias
-
-€*M
-nameE
-=
-;"9
-7model_roberta_encoder_layer_0_attention_self_value_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€Œÿï
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀ˜ÿI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€™ˆ[
-Cmodel_roberta_encoder_layer_0_attention_self_value_weight_quantized
-
-€
-€*Y
-nameQ
-I
-G"E
-Cmodel_roberta_encoder_layer_0_attention_self_value_weight_quantizedã
-constJ
-9model_roberta_encoder_layer_0_attention_output_dense_bias
-
-€*O
-nameG
-?
-=";
-9model_roberta_encoder_layer_0_attention_output_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ¥ˆó
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€²ˆI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀ²‘]
-Emodel_roberta_encoder_layer_0_attention_output_dense_weight_quantized
-
-€
-€*[
-nameS
-K
-I"G
-Emodel_roberta_encoder_layer_0_attention_output_dense_weight_quantizedë
-constN
-=model_roberta_encoder_layer_0_attention_output_LayerNorm_bias
-
-€*S
-nameK
-C
-A"?
-=model_roberta_encoder_layer_0_attention_output_LayerNorm_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€¿‘ï
-constP
-?model_roberta_encoder_layer_0_attention_output_LayerNorm_weight
-
-€*U
-nameM
-E
-C"A
-?model_roberta_encoder_layer_0_attention_output_LayerNorm_weight*=
-val6
-
-€*%
-@model_path/weights/weight.binÀË‘Û
-constF
-5model_roberta_encoder_layer_0_intermediate_dense_bias
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_0_intermediate_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€Ø‘ë
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀˆ’I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€‰¶Y
-Amodel_roberta_encoder_layer_0_intermediate_dense_weight_quantized
-
-€
-€*W
-nameO
-G
-E"C
-Amodel_roberta_encoder_layer_0_intermediate_dense_weight_quantizedÏ
-const@
-/model_roberta_encoder_layer_0_output_dense_bias
-
-€*E
-name=
-5
-3"1
-/model_roberta_encoder_layer_0_output_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ¹¶ß
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€Æ¶I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀÆÚS
-;model_roberta_encoder_layer_0_output_dense_weight_quantized
-
-€
-€*Q
-nameI
-A
-?"=
-;model_roberta_encoder_layer_0_output_dense_weight_quantized×
-constD
-3model_roberta_encoder_layer_0_output_LayerNorm_bias
-
-€*I
-nameA
-9
-7"5
-3model_roberta_encoder_layer_0_output_LayerNorm_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€ÓÚÛ
-constF
-5model_roberta_encoder_layer_0_output_LayerNorm_weight
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_0_output_LayerNorm_weight*=
-val6
-
-€*%
-@model_path/weights/weight.binÀßÚß
-constH
-7model_roberta_encoder_layer_1_attention_self_query_bias
-
-€*M
-nameE
-=
-;"9
-7model_roberta_encoder_layer_1_attention_self_query_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€ìÚï
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀøÚI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€ùã[
-Cmodel_roberta_encoder_layer_1_attention_self_query_weight_quantized
-
-€
-€*Y
-nameQ
-I
-G"E
-Cmodel_roberta_encoder_layer_1_attention_self_query_weight_quantizedÛ
-constF
-5model_roberta_encoder_layer_1_attention_self_key_bias
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_1_attention_self_key_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ…äë
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€’äI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀ’íY
-Amodel_roberta_encoder_layer_1_attention_self_key_weight_quantized
-
-€
-€*W
-nameO
-G
-E"C
-Amodel_roberta_encoder_layer_1_attention_self_key_weight_quantizedß
-constH
-7model_roberta_encoder_layer_1_attention_self_value_bias
-
-€*M
-nameE
-=
-;"9
-7model_roberta_encoder_layer_1_attention_self_value_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€Ÿíï
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀ«íI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€¬ö[
-Cmodel_roberta_encoder_layer_1_attention_self_value_weight_quantized
-
-€
-€*Y
-nameQ
-I
-G"E
-Cmodel_roberta_encoder_layer_1_attention_self_value_weight_quantizedã
-constJ
-9model_roberta_encoder_layer_1_attention_output_dense_bias
-
-€*O
-nameG
-?
-=";
-9model_roberta_encoder_layer_1_attention_output_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ¸öó
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€ÅöI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀÅÿ]
-Emodel_roberta_encoder_layer_1_attention_output_dense_weight_quantized
-
-€
-€*[
-nameS
-K
-I"G
-Emodel_roberta_encoder_layer_1_attention_output_dense_weight_quantizedë
-constN
-=model_roberta_encoder_layer_1_attention_output_LayerNorm_bias
-
-€*S
-nameK
-C
-A"?
-=model_roberta_encoder_layer_1_attention_output_LayerNorm_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€Òÿï
-constP
-?model_roberta_encoder_layer_1_attention_output_LayerNorm_weight
-
-€*U
-nameM
-E
-C"A
-?model_roberta_encoder_layer_1_attention_output_LayerNorm_weight*=
-val6
-
-€*%
-@model_path/weights/weight.binÀÞÿÛ
-constF
-5model_roberta_encoder_layer_1_intermediate_dense_bias
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_1_intermediate_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€ëÿë
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀ›€I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€œ¤Y
-Amodel_roberta_encoder_layer_1_intermediate_dense_weight_quantized
-
-€
-€*W
-nameO
-G
-E"C
-Amodel_roberta_encoder_layer_1_intermediate_dense_weight_quantizedÏ
-const@
-/model_roberta_encoder_layer_1_output_dense_bias
-
-€*E
-name=
-5
-3"1
-/model_roberta_encoder_layer_1_output_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀÌ¤ß
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€Ù¤I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀÙÈS
-;model_roberta_encoder_layer_1_output_dense_weight_quantized
-
-€
-€*Q
-nameI
-A
-?"=
-;model_roberta_encoder_layer_1_output_dense_weight_quantized×
-constD
-3model_roberta_encoder_layer_1_output_LayerNorm_bias
-
-€*I
-nameA
-9
-7"5
-3model_roberta_encoder_layer_1_output_LayerNorm_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€æÈÛ
-constF
-5model_roberta_encoder_layer_1_output_LayerNorm_weight
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_1_output_LayerNorm_weight*=
-val6
-
-€*%
-@model_path/weights/weight.binÀòÈß
-constH
-7model_roberta_encoder_layer_2_attention_self_query_bias
-
-€*M
-nameE
-=
-;"9
-7model_roberta_encoder_layer_2_attention_self_query_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€ÿÈï
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀ‹ÉI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€ŒÒ[
-Cmodel_roberta_encoder_layer_2_attention_self_query_weight_quantized
-
-€
-€*Y
-nameQ
-I
-G"E
-Cmodel_roberta_encoder_layer_2_attention_self_query_weight_quantizedÛ
-constF
-5model_roberta_encoder_layer_2_attention_self_key_bias
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_2_attention_self_key_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ˜Òë
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€¥ÒI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀ¥ÛY
-Amodel_roberta_encoder_layer_2_attention_self_key_weight_quantized
-
-€
-€*W
-nameO
-G
-E"C
-Amodel_roberta_encoder_layer_2_attention_self_key_weight_quantizedß
-constH
-7model_roberta_encoder_layer_2_attention_self_value_bias
-
-€*M
-nameE
-=
-;"9
-7model_roberta_encoder_layer_2_attention_self_value_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€²Ûï
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀ¾ÛI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€¿ä[
-Cmodel_roberta_encoder_layer_2_attention_self_value_weight_quantized
-
-€
-€*Y
-nameQ
-I
-G"E
-Cmodel_roberta_encoder_layer_2_attention_self_value_weight_quantizedã
-constJ
-9model_roberta_encoder_layer_2_attention_output_dense_bias
-
-€*O
-nameG
-?
-=";
-9model_roberta_encoder_layer_2_attention_output_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀËäó
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€ØäI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀØí]
-Emodel_roberta_encoder_layer_2_attention_output_dense_weight_quantized
-
-€
-€*[
-nameS
-K
-I"G
-Emodel_roberta_encoder_layer_2_attention_output_dense_weight_quantizedë
-constN
-=model_roberta_encoder_layer_2_attention_output_LayerNorm_bias
-
-€*S
-nameK
-C
-A"?
-=model_roberta_encoder_layer_2_attention_output_LayerNorm_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€åíï
-constP
-?model_roberta_encoder_layer_2_attention_output_LayerNorm_weight
-
-€*U
-nameM
-E
-C"A
-?model_roberta_encoder_layer_2_attention_output_LayerNorm_weight*=
-val6
-
-€*%
-@model_path/weights/weight.binÀñíÛ
-constF
-5model_roberta_encoder_layer_2_intermediate_dense_bias
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_2_intermediate_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€þíë
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀ®îI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€¯’Y
-Amodel_roberta_encoder_layer_2_intermediate_dense_weight_quantized
-
-€
-€*W
-nameO
-G
-E"C
-Amodel_roberta_encoder_layer_2_intermediate_dense_weight_quantizedÏ
-const@
-/model_roberta_encoder_layer_2_output_dense_bias
-
-€*E
-name=
-5
-3"1
-/model_roberta_encoder_layer_2_output_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀß’ß
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€ì’I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀì¶S
-;model_roberta_encoder_layer_2_output_dense_weight_quantized
-
-€
-€*Q
-nameI
-A
-?"=
-;model_roberta_encoder_layer_2_output_dense_weight_quantized×
-constD
-3model_roberta_encoder_layer_2_output_LayerNorm_bias
-
-€*I
-nameA
-9
-7"5
-3model_roberta_encoder_layer_2_output_LayerNorm_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€ù¶Û
-constF
-5model_roberta_encoder_layer_2_output_LayerNorm_weight
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_2_output_LayerNorm_weight*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ…·ß
-constH
-7model_roberta_encoder_layer_3_attention_self_query_bias
-
-€*M
-nameE
-=
-;"9
-7model_roberta_encoder_layer_3_attention_self_query_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€’·ï
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀž·I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€ŸÀ[
-Cmodel_roberta_encoder_layer_3_attention_self_query_weight_quantized
-
-€
-€*Y
-nameQ
-I
-G"E
-Cmodel_roberta_encoder_layer_3_attention_self_query_weight_quantizedÛ
-constF
-5model_roberta_encoder_layer_3_attention_self_key_bias
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_3_attention_self_key_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ«Àë
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€¸ÀI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀ¸ÉY
-Amodel_roberta_encoder_layer_3_attention_self_key_weight_quantized
-
-€
-€*W
-nameO
-G
-E"C
-Amodel_roberta_encoder_layer_3_attention_self_key_weight_quantizedß
-constH
-7model_roberta_encoder_layer_3_attention_self_value_bias
-
-€*M
-nameE
-=
-;"9
-7model_roberta_encoder_layer_3_attention_self_value_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€ÅÉï
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀÑÉI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€ÒÒ[
-Cmodel_roberta_encoder_layer_3_attention_self_value_weight_quantized
-
-€
-€*Y
-nameQ
-I
-G"E
-Cmodel_roberta_encoder_layer_3_attention_self_value_weight_quantizedã
-constJ
-9model_roberta_encoder_layer_3_attention_output_dense_bias
-
-€*O
-nameG
-?
-=";
-9model_roberta_encoder_layer_3_attention_output_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀÞÒó
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€ëÒI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀëÛ]
-Emodel_roberta_encoder_layer_3_attention_output_dense_weight_quantized
-
-€
-€*[
-nameS
-K
-I"G
-Emodel_roberta_encoder_layer_3_attention_output_dense_weight_quantizedë
-constN
-=model_roberta_encoder_layer_3_attention_output_LayerNorm_bias
-
-€*S
-nameK
-C
-A"?
-=model_roberta_encoder_layer_3_attention_output_LayerNorm_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€øÛï
-constP
-?model_roberta_encoder_layer_3_attention_output_LayerNorm_weight
-
-€*U
-nameM
-E
-C"A
-?model_roberta_encoder_layer_3_attention_output_LayerNorm_weight*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ„ÜÛ
-constF
-5model_roberta_encoder_layer_3_intermediate_dense_bias
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_3_intermediate_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€‘Üë
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀÁÜI
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€Â€	Y
-Amodel_roberta_encoder_layer_3_intermediate_dense_weight_quantized
-
-€
-€*W
-nameO
-G
-E"C
-Amodel_roberta_encoder_layer_3_intermediate_dense_weight_quantizedÏ
-const@
-/model_roberta_encoder_layer_3_output_dense_bias
-
-€*E
-name=
-5
-3"1
-/model_roberta_encoder_layer_3_output_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀò€	ß
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€ÿ€	I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀÿ¤	S
-;model_roberta_encoder_layer_3_output_dense_weight_quantized
-
-€
-€*Q
-nameI
-A
-?"=
-;model_roberta_encoder_layer_3_output_dense_weight_quantized×
-constD
-3model_roberta_encoder_layer_3_output_LayerNorm_bias
-
-€*I
-nameA
-9
-7"5
-3model_roberta_encoder_layer_3_output_LayerNorm_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€Œ¥	Û
-constF
-5model_roberta_encoder_layer_3_output_LayerNorm_weight
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_3_output_LayerNorm_weight*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ˜¥	ß
-constH
-7model_roberta_encoder_layer_4_attention_self_query_bias
-
-€*M
-nameE
-=
-;"9
-7model_roberta_encoder_layer_4_attention_self_query_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€¥¥	ï
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀ±¥	I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€²®	[
-Cmodel_roberta_encoder_layer_4_attention_self_query_weight_quantized
-
-€
-€*Y
-nameQ
-I
-G"E
-Cmodel_roberta_encoder_layer_4_attention_self_query_weight_quantizedÛ
-constF
-5model_roberta_encoder_layer_4_attention_self_key_bias
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_4_attention_self_key_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ¾®	ë
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€Ë®	I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀË·	Y
-Amodel_roberta_encoder_layer_4_attention_self_key_weight_quantized
-
-€
-€*W
-nameO
-G
-E"C
-Amodel_roberta_encoder_layer_4_attention_self_key_weight_quantizedß
-constH
-7model_roberta_encoder_layer_4_attention_self_value_bias
-
-€*M
-nameE
-=
-;"9
-7model_roberta_encoder_layer_4_attention_self_value_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€Ø·	ï
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀä·	I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€åÀ	[
-Cmodel_roberta_encoder_layer_4_attention_self_value_weight_quantized
-
-€
-€*Y
-nameQ
-I
-G"E
-Cmodel_roberta_encoder_layer_4_attention_self_value_weight_quantizedã
-constJ
-9model_roberta_encoder_layer_4_attention_output_dense_bias
-
-€*O
-nameG
-?
-=";
-9model_roberta_encoder_layer_4_attention_output_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀñÀ	ó
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€þÀ	I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀþÉ	]
-Emodel_roberta_encoder_layer_4_attention_output_dense_weight_quantized
-
-€
-€*[
-nameS
-K
-I"G
-Emodel_roberta_encoder_layer_4_attention_output_dense_weight_quantizedë
-constN
-=model_roberta_encoder_layer_4_attention_output_LayerNorm_bias
-
-€*S
-nameK
-C
-A"?
-=model_roberta_encoder_layer_4_attention_output_LayerNorm_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€‹Ê	ï
-constP
-?model_roberta_encoder_layer_4_attention_output_LayerNorm_weight
-
-€*U
-nameM
-E
-C"A
-?model_roberta_encoder_layer_4_attention_output_LayerNorm_weight*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ—Ê	Û
-constF
-5model_roberta_encoder_layer_4_intermediate_dense_bias
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_4_intermediate_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€¤Ê	ë
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀÔÊ	I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€Õî	Y
-Amodel_roberta_encoder_layer_4_intermediate_dense_weight_quantized
-
-€
-€*W
-nameO
-G
-E"C
-Amodel_roberta_encoder_layer_4_intermediate_dense_weight_quantizedÏ
-const@
-/model_roberta_encoder_layer_4_output_dense_bias
-
-€*E
-name=
-5
-3"1
-/model_roberta_encoder_layer_4_output_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ…ï	ß
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€’ï	I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀ’“
-S
-;model_roberta_encoder_layer_4_output_dense_weight_quantized
-
-€
-€*Q
-nameI
-A
-?"=
-;model_roberta_encoder_layer_4_output_dense_weight_quantized×
-constD
-3model_roberta_encoder_layer_4_output_LayerNorm_bias
-
-€*I
-nameA
-9
-7"5
-3model_roberta_encoder_layer_4_output_LayerNorm_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€Ÿ“
-Û
-constF
-5model_roberta_encoder_layer_4_output_LayerNorm_weight
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_4_output_LayerNorm_weight*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ«“
-ß
-constH
-7model_roberta_encoder_layer_5_attention_self_query_bias
-
-€*M
-nameE
-=
-;"9
-7model_roberta_encoder_layer_5_attention_self_query_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€¸“
-ï
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀÄ“
-I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€Åœ
-[
-Cmodel_roberta_encoder_layer_5_attention_self_query_weight_quantized
-
-€
-€*Y
-nameQ
-I
-G"E
-Cmodel_roberta_encoder_layer_5_attention_self_query_weight_quantizedÛ
-constF
-5model_roberta_encoder_layer_5_attention_self_key_bias
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_5_attention_self_key_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀÑœ
-ë
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€Þœ
-I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀÞ¥
-Y
-Amodel_roberta_encoder_layer_5_attention_self_key_weight_quantized
-
-€
-€*W
-nameO
-G
-E"C
-Amodel_roberta_encoder_layer_5_attention_self_key_weight_quantizedß
-constH
-7model_roberta_encoder_layer_5_attention_self_value_bias
-
-€*M
-nameE
-=
-;"9
-7model_roberta_encoder_layer_5_attention_self_value_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€ë¥
-ï
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀ÷¥
-I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€ø®
-[
-Cmodel_roberta_encoder_layer_5_attention_self_value_weight_quantized
-
-€
-€*Y
-nameQ
-I
-G"E
-Cmodel_roberta_encoder_layer_5_attention_self_value_weight_quantizedã
-constJ
-9model_roberta_encoder_layer_5_attention_output_dense_bias
-
-€*O
-nameG
-?
-=";
-9model_roberta_encoder_layer_5_attention_output_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ„¯
-ó
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€‘¯
-I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀ‘¸
-]
-Emodel_roberta_encoder_layer_5_attention_output_dense_weight_quantized
-
-€
-€*[
-nameS
-K
-I"G
-Emodel_roberta_encoder_layer_5_attention_output_dense_weight_quantizedë
-constN
-=model_roberta_encoder_layer_5_attention_output_LayerNorm_bias
-
-€*S
-nameK
-C
-A"?
-=model_roberta_encoder_layer_5_attention_output_LayerNorm_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€ž¸
-ï
-constP
-?model_roberta_encoder_layer_5_attention_output_LayerNorm_weight
-
-€*U
-nameM
-E
-C"A
-?model_roberta_encoder_layer_5_attention_output_LayerNorm_weight*=
-val6
-
-€*%
-@model_path/weights/weight.binÀª¸
-Û
-constF
-5model_roberta_encoder_layer_5_intermediate_dense_bias
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_5_intermediate_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€·¸
-ë
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀç¸
-I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€èÜ
-Y
-Amodel_roberta_encoder_layer_5_intermediate_dense_weight_quantized
-
-€
-€*W
-nameO
-G
-E"C
-Amodel_roberta_encoder_layer_5_intermediate_dense_weight_quantizedÏ
-const@
-/model_roberta_encoder_layer_5_output_dense_bias
-
-€*E
-name=
-5
-3"1
-/model_roberta_encoder_layer_5_output_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ˜Ý
-ß
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.bin€¥Ý
-I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.binÀ¥S
-;model_roberta_encoder_layer_5_output_dense_weight_quantized
-
-€
-€*Q
-nameI
-A
-?"=
-;model_roberta_encoder_layer_5_output_dense_weight_quantized×
-constD
-3model_roberta_encoder_layer_5_output_LayerNorm_bias
-
-€*I
-nameA
-9
-7"5
-3model_roberta_encoder_layer_5_output_LayerNorm_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€²Û
-constF
-5model_roberta_encoder_layer_5_output_LayerNorm_weight
-
-€*K
-nameC
-;
-9"7
-5model_roberta_encoder_layer_5_output_LayerNorm_weight*=
-val6
-
-€*%
-@model_path/weights/weight.binÀ¾§
-const,
-model_classifier_dense_bias
-
-€*1
-name)
-!
-"
-model_classifier_dense_bias*=
-val6
-
-€*%
-@model_path/weights/weight.bin€Ë·
-constexpr_blockwise_shift_scaleI
-dataA
-?=
-
-€
-€*%
-@model_path/weights/weight.binÀ×I
-scale@
-><
-
-€
-*%
-@model_path/weights/weight.bin€ØŠ?
-'model_classifier_dense_weight_quantized
-
-€
-€*=
-name5
--
-+")
-'model_classifier_dense_weight_quantized«
-const.
-model_classifier_out_proj_bias
-
-
-*4
-name,
-$
-"" 
-model_classifier_out_proj_bias*<
-val5
-
-
-*%
-@model_path/weights/weight.binÀäŠº
-constexpr_blockwise_shift_scaleH
-data@
-><
-
-
-€*%
-@model_path/weights/weight.bin€æŠH
-scale?
-=;
-
-
-*%
-@model_path/weights/weight.binÀº‹A
-*model_classifier_out_proj_weight_quantized
-
-
-€*@
-name8
-0
-.",
-*model_classifier_out_proj_weight_quantizedJ
-const
-var_5
-*
-name
-
-
-"
-op_5*
-val
-
-
-O
-const
-var_10
-*
-name
-
-	"
-op_10*
-val
-
-
-
-
-¬Å'7U
-const
-var_12
-*
-name
-
-	"
-op_12*
-val
-
-
-
-ÿÿÿÿÿÿÿÿÿO
-const
-var_18
-*
-name
-
-	"
-op_18*
-val
-
-
-
-
-  €?j
-	not_equal
-y	
-
-var_5
-x
-
-	input_ids
-var_39
-
-
-`*
-name
-
-	"
-op_39a
-const
-cast_0_dtype_0
-*$
-name
-
-"
-cast_0_dtype_0*
-val
-
-	"
-int32d
-const
-var_41_exclusive_0
-*'
-name
-
-"
-op_41_exclusive_0*
-val
-
-
- `
-const
-var_41_reverse_0
-*%
-name
-
-"
-op_41_reverse_0*
-val
-
-
- p
-cast
-dtype
-
-cast_0_dtype_0
-x
-
-
-var_39
-cast_0
-
-
-`*
-name
-
-
-"
-cast_1­
-cumsum
-reverse
-
-var_41_reverse_0
-x
-
-
-cast_0#
-	exclusive
-
-var_41_exclusive_0
-axis	
-
-var_5
-var_41
-
-
-`*
-name
-
-	"
-op_41}
-mul
-y
-
-
-cast_0
-x
-
-
-var_41)
-incremental_indices
-
-
-`*)
-name!
-
-"
-incremental_indicesL
-const
-var_47
-*
-name
-
-	"
-op_47*
-val
-
-
-r
-add
-y
-
-
-var_47
-x
-
-incremental_indices
-input_3
-
-
-`*
-name
-
-"	
-input_3i
-const
-inputs_embeds_axis_0
-**
-name"
-
-"
-inputs_embeds_axis_0*
-val
-
-
- u
-const"
-inputs_embeds_batch_dims_0
-*0
-name(
- 
-"
-inputs_embeds_batch_dims_0*
-val
-
-
- 
-const(
- inputs_embeds_validate_indices_0
-*6
-name.
-&
-$""
- inputs_embeds_validate_indices_0*
-val
-
-
- Á
-gather8
-validate_indices$
-"
- inputs_embeds_validate_indices_0
-indices
-
-	input_idsB
-x=
-;
-9model_roberta_embeddings_word_embeddings_weight_quantized,
-
-batch_dims
-
-inputs_embeds_batch_dims_0 
-axis
-
-inputs_embeds_axis_0*
-inputs_embeds
-
-
-`
-€*#
-name
-
-"
-inputs_embedsŸ
-constexpr_blockwise_shift_scaleN
-dataF
-DB
-
-
-`
-€*%
-@model_path/weights/weight.bin€¼‹3
-scale*
-(&
-
-
-
-
-
-
-
-µ1<>
-!token_type_embeddings_1_quantized
-
-
-`
-€*7
-name/
-'
-%"#
-!token_type_embeddings_1_quantized˜
-add*
-y%
-#
-!token_type_embeddings_1_quantized
-x
-
-inputs_embeds)
-embeddings_1
-
-
-`
-€*"
-name
-
-"
-embeddings_1y
-const$
-position_embeddings_1_axis_0
-*2
-name*
-"
- "
-position_embeddings_1_axis_0*
-val
-
-
- …
-const*
-"position_embeddings_1_batch_dims_0
-*8
-name0
-(
-&"$
-"position_embeddings_1_batch_dims_0*
-val
-
-
- ‘
-const0
-(position_embeddings_1_validate_indices_0
-*>
-name6
-.
-,"*
-(position_embeddings_1_validate_indices_0*
-val
-
-
- ë
-gather@
-validate_indices,
-*
-(position_embeddings_1_validate_indices_0
-indices
-	
-input_3F
-xA
-?
-=model_roberta_embeddings_position_embeddings_weight_quantized4
-
-batch_dims&
-$
-"position_embeddings_1_batch_dims_0(
-axis 
-
-position_embeddings_1_axis_02
-position_embeddings_1
-
-
-`
-€*+
-name#
-
-"
-position_embeddings_1
-add
-y
-
-position_embeddings_1
-x
-
-embeddings_1$
-input_5
-
-
-`
-€*
-name
-
-"	
-input_5v
-const
-input_7_axes_0
-
-
-*$
-name
-
-"
-input_7_axes_0*'
-val 
-
-
-
-
-
-ÿÿÿÿÿÿÿÿÿƒ
-
-layer_norm
-axes
-
-input_7_axes_0
-epsilon
-
-
-var_106
-gamma-
-+
-)model_roberta_embeddings_LayerNorm_weight
-x
-	
-input_53
-beta+
-)
-'model_roberta_embeddings_LayerNorm_bias$
-input_7
-
-
-`
-€*
-name
-
-"	
-input_7j
-const
-var_63_axes_0
-
-
-*"
-name
-
-"
-op_63_axes_0*
-val
-
-
-
-
-‚
-expand_dims
-axes
-
-var_63_axes_0
-x
-
-attention_mask"
-var_63
-
-
-
-`*
-name
-
-	"
-op_63j
-const
-var_64_axes_0
-
-
-*"
-name
-
-"
-op_64_axes_0*
-val
-
-
-
-
-€
-expand_dims
-axes
-
-var_64_axes_0
-x
-
-
-var_63(
-var_64
-
-
-
-
-`*
-name
-
-	"
-op_64`
-const
-cast_5_dtype_0
-*$
-name
-
-"
-cast_5_dtype_0*
-val
-
-
-"
-fp32|
-cast
-dtype
-
-cast_5_dtype_0
-x
-
-
-var_64(
-cast_5
-
-
-
-
-`*
-name
-
-
-"
-cast_0n
-sub
-y
-
-
-cast_5
-x
-
-
-var_18(
-var_67
-
-
-
-
-`*
-name
-
-	"
-op_67O
-const
-var_68
-*
-name
-
-	"
-op_68*
-val
-
-
-
-
- @Æ
-mul
-y
-
-
-var_68
-x
-
-
-var_672
-attention_mask_1
-
-
-
-
-`*$
-name
-
-"
-attention_maskô
-linearC
-bias;
-9
-7model_roberta_encoder_layer_0_attention_self_query_bias
-x
-	
-input_7Q
-weightG
-E
-Cmodel_roberta_encoder_layer_0_attention_self_query_weight_quantized 
-x_9
-
-
-`
-€*
-name
-
-"
-
-linear_0ð
-linearA
-bias9
-7
-5model_roberta_encoder_layer_0_attention_self_key_bias
-x
-	
-input_7O
-weightE
-C
-Amodel_roberta_encoder_layer_0_attention_self_key_weight_quantized 
-x_1
-
-
-`
-€*
-name
-
-"
-
-linear_1_
-const
-var_98
-
-
-*
-name
-
-	"
-op_98*!
-val
-
-
-
-
-
-` n
-reshape
-shape
-
-
-var_98
-x
-
-x_1%
-x_3
-
-
-`
-
- *
-name
-	
-"
-x_3ô
-linearC
-bias;
-9
-7model_roberta_encoder_layer_0_attention_self_value_bias
-x
-	
-input_7Q
-weightG
-E
-Cmodel_roberta_encoder_layer_0_attention_self_value_weight_quantized 
-x_5
-
-
-`
-€*
-name
-
-"
-
-linear_2a
-const
-var_107
-
-
-*
-name
-
-
-"
-op_107*!
-val
-
-
-
-
-
-` o
-reshape
-shape
-	
-var_107
-x
-
-x_5%
-x_7
-
-
-`
-
- *
-name
-	
-"
-x_7s
-const
-var_109
-
-
-*
-name
-
-
-"
-op_109*3
-val,
-
-
-
-
- ýÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿa
-const
-var_113
-
-
-*
-name
-
-
-"
-op_113*!
-val
-
-
-
-
-
-` q
-reshape
-shape
-	
-var_113
-x
-
-x_9&
-x_11
-
-
-`
-
- *
-name
-
-
-"
-x_11
-const(
- attention_scores_1_transpose_x_0
-*6
-name.
-&
-$""
- attention_scores_1_transpose_x_0*
-val
-
-
- 
-const(
- attention_scores_1_transpose_y_0
-*6
-name.
-&
-$""
- attention_scores_1_transpose_y_0*
-val
-
-
- Œ
-const#
-transpose_24_perm_0
-
-
-*)
-name!
-
-"
-transpose_24_perm_0*3
-val,
-
-
-
-
- ýÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿŒ
-const#
-transpose_25_perm_0
-
-
-*)
-name!
-
-"
-transpose_25_perm_0*3
-val,
-
-
-
-
- ÿÿÿÿÿÿÿÿÿýÿÿÿÿÿÿÿÿŽ
-	transpose
-perm
-
-transpose_25_perm_0
-x
-
-x_3.
-transpose_25
-
-
-
- 
-`*"
-name
-
-"
-transpose_58
-	transpose
-perm
-
-transpose_24_perm_0
-x
-
-x_11.
-transpose_24
-
-
-
-`
- *"
-name
-
-"
-transpose_59€
-matmul3
-transpose_x$
-"
- attention_scores_1_transpose_x_0
-y
-
-transpose_25
-x
-
-transpose_243
-transpose_y$
-"
- attention_scores_1_transpose_y_04
-attention_scores_1
-
-
-
-`
-`*(
-name 
-
-"
-attention_scores_1„
-const(
- _inversed_attention_scores_3_y_0
-*6
-name.
-&
-$""
- _inversed_attention_scores_3_y_0*
-val
-
-
-
-
-ó5>Á
-mul)
-y$
-"
- _inversed_attention_scores_3_y_0
-x
-
-attention_scores_1>
-_inversed_attention_scores_3
-
-
-
-`
-`*2
-name*
-"
- "
-_inversed_attention_scores_3“
-add
-y
-
-attention_mask_1%
-x 
-
-_inversed_attention_scores_3*
-input_11
-
-
-
-`
-`*
-name
-
-"
-
-input_11|
-softmax
-x
-
-
-input_11
-axis
-
-
-var_12*
-input_13
-
-
-
-`
-`*
-name
-
-"
-
-input_13{
-const%
-context_layer_1_transpose_x_0
-*3
-name+
-#
-!"
-context_layer_1_transpose_x_0*
-val
-
-
- {
-const%
-context_layer_1_transpose_y_0
-*3
-name+
-#
-!"
-context_layer_1_transpose_y_0*
-val
-
-
- ƒ
-	transpose
-perm
-	
-var_109
-x
-
-x_7/
-value_layer_1
-
-
-
-`
- *"
-name
-
-"
-transpose_57ñ
-matmul0
-transpose_x!
-
-context_layer_1_transpose_x_0
-y
-
-value_layer_1
-x
-
-
-input_130
-transpose_y!
-
-context_layer_1_transpose_y_01
-context_layer_1
-
-
-
-`
- *%
-name
-
-"
-context_layer_1a
-const
-var_125
-
-
-*
-name
-
-
-"
-op_125*!
-val
-
-
-
-
-
- a
-const
-var_130
-
-
-*
-name
-
-
-"
-op_130*!
-val
-
-
-
-
-
-`€‰
-	transpose
-perm
-	
-var_125
-x
-
-context_layer_1)
-var_126
-
-
-`
-
- *"
-name
-
-"
-transpose_56x
-reshape
-shape
-	
-var_130
-x
-	
-var_126%
-input_15
-
-
-`
-€*
-name
-
-"
-
-input_15þ
-linearE
-bias=
-;
-9model_roberta_encoder_layer_0_attention_output_dense_bias
-x
-
-
-input_15S
-weightI
-G
-Emodel_roberta_encoder_layer_0_attention_output_dense_weight_quantized%
-input_17
-
-
-`
-€*
-name
-
-"
-
-linear_3q
-add
-y
-	
-input_7
-x
-
-
-input_17%
-input_19
-
-
-`
-€*
-name
-
-"
-
-input_19x
-const
-input_21_axes_0
-
-
-*%
-name
-
-"
-input_21_axes_0*'
-val 
-
-
-
-
-
-ÿÿÿÿÿÿÿÿÿ³
-
-layer_norm
-axes
-
-input_21_axes_0
-epsilon
-
-
-var_10L
-gammaC
-A
-?model_roberta_encoder_layer_0_attention_output_LayerNorm_weight
-x
-
-
-input_19I
-betaA
-?
-=model_roberta_encoder_layer_0_attention_output_LayerNorm_bias%
-input_21
-
-
-`
-€*
-name
-
-"
-
-input_21ö
-linearA
-bias9
-7
-5model_roberta_encoder_layer_0_intermediate_dense_bias
-x
-
-
-input_21O
-weightE
-C
-Amodel_roberta_encoder_layer_0_intermediate_dense_weight_quantized%
-input_23
-
-
-`
-€*
-name
-
-"
-
-linear_4c
-const
-input_25_mode_0
-*%
-name
-
-"
-input_25_mode_0*
-val
-
-	"
-EXACT}
-gelu
-mode
-
-input_25_mode_0
-x
-
-
-input_23%
-input_25
-
-
-`
-€*
-name
-
-"
-
-input_25ê
-linear;
-bias3
-1
-/model_roberta_encoder_layer_0_output_dense_bias
-x
-
-
-input_25I
-weight?
-=
-;model_roberta_encoder_layer_0_output_dense_weight_quantized%
-input_27
-
-
-`
-€*
-name
-
-"
-
-linear_5r
-add
-y
-
-
-input_21
-x
-
-
-input_27%
-input_29
-
-
-`
-€*
-name
-
-"
-
-input_29x
-const
-input_31_axes_0
-
-
-*%
-name
-
-"
-input_31_axes_0*'
-val 
-
-
-
-
-
-ÿÿÿÿÿÿÿÿÿŸ
-
-layer_norm
-axes
-
-input_31_axes_0
-epsilon
-
-
-var_10B
-gamma9
-7
-5model_roberta_encoder_layer_0_output_LayerNorm_weight
-x
-
-
-input_29?
-beta7
-5
-3model_roberta_encoder_layer_0_output_LayerNorm_bias%
-input_31
-
-
-`
-€*
-name
-
-"
-
-input_31ö
-linearC
-bias;
-9
-7model_roberta_encoder_layer_1_attention_self_query_bias
-x
-
-
-input_31Q
-weightG
-E
-Cmodel_roberta_encoder_layer_1_attention_self_query_weight_quantized!
-x_21
-
-
-`
-€*
-name
-
-"
-
-linear_6ò
-linearA
-bias9
-7
-5model_roberta_encoder_layer_1_attention_self_key_bias
-x
-
-
-input_31O
-weightE
-C
-Amodel_roberta_encoder_layer_1_attention_self_key_weight_quantized!
-x_13
-
-
-`
-€*
-name
-
-"
-
-linear_7a
-const
-var_175
-
-
-*
-name
-
-
-"
-op_175*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_175
-x
-
-x_13&
-x_15
-
-
-`
-
- *
-name
-
-
-"
-x_15ö
-linearC
-bias;
-9
-7model_roberta_encoder_layer_1_attention_self_value_bias
-x
-
-
-input_31Q
-weightG
-E
-Cmodel_roberta_encoder_layer_1_attention_self_value_weight_quantized!
-x_17
-
-
-`
-€*
-name
-
-"
-
-linear_8a
-const
-var_184
-
-
-*
-name
-
-
-"
-op_184*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_184
-x
-
-x_17&
-x_19
-
-
-`
-
- *
-name
-
-
-"
-x_19s
-const
-var_186
-
-
-*
-name
-
-
-"
-op_186*3
-val,
-
-
-
-
- ýÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿa
-const
-var_190
-
-
-*
-name
-
-
-"
-op_190*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_190
-x
-
-x_21&
-x_23
-
-
-`
-
- *
-name
-
-
-"
-x_23
-const(
- attention_scores_5_transpose_x_0
-*6
-name.
-&
-$""
- attention_scores_5_transpose_x_0*
-val
-
-
- 
-const(
- attention_scores_5_transpose_y_0
-*6
-name.
-&
-$""
- attention_scores_5_transpose_y_0*
-val
-
-
- Œ
-const#
-transpose_26_perm_0
-
-
-*)
-name!
-
-"
-transpose_26_perm_0*3
-val,
-
-
-
-
- ýÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿŒ
-const#
-transpose_27_perm_0
-
-
-*)
-name!
-
-"
-transpose_27_perm_0*3
-val,
-
-
-
-
- ÿÿÿÿÿÿÿÿÿýÿÿÿÿÿÿÿÿ
-	transpose
-perm
-
-transpose_27_perm_0
-x
-
-x_15.
-transpose_27
-
-
-
- 
-`*"
-name
-
-"
-transpose_54
-	transpose
-perm
-
-transpose_26_perm_0
-x
-
-x_23.
-transpose_26
-
-
-
-`
- *"
-name
-
-"
-transpose_55€
-matmul3
-transpose_x$
-"
- attention_scores_5_transpose_x_0
-y
-
-transpose_27
-x
-
-transpose_263
-transpose_y$
-"
- attention_scores_5_transpose_y_04
-attention_scores_5
-
-
-
-`
-`*(
-name 
-
-"
-attention_scores_5„
-const(
- _inversed_attention_scores_7_y_0
-*6
-name.
-&
-$""
- _inversed_attention_scores_7_y_0*
-val
-
-
-
-
-ó5>Á
-mul)
-y$
-"
- _inversed_attention_scores_7_y_0
-x
-
-attention_scores_5>
-_inversed_attention_scores_7
-
-
-
-`
-`*2
-name*
-"
- "
-_inversed_attention_scores_7“
-add
-y
-
-attention_mask_1%
-x 
-
-_inversed_attention_scores_7*
-input_33
-
-
-
-`
-`*
-name
-
-"
-
-input_33|
-softmax
-x
-
-
-input_33
-axis
-
-
-var_12*
-input_35
-
-
-
-`
-`*
-name
-
-"
-
-input_35{
-const%
-context_layer_5_transpose_x_0
-*3
-name+
-#
-!"
-context_layer_5_transpose_x_0*
-val
-
-
- {
-const%
-context_layer_5_transpose_y_0
-*3
-name+
-#
-!"
-context_layer_5_transpose_y_0*
-val
-
-
- „
-	transpose
-perm
-	
-var_186
-x
-
-x_19/
-value_layer_3
-
-
-
-`
- *"
-name
-
-"
-transpose_53ñ
-matmul0
-transpose_x!
-
-context_layer_5_transpose_x_0
-y
-
-value_layer_3
-x
-
-
-input_350
-transpose_y!
-
-context_layer_5_transpose_y_01
-context_layer_5
-
-
-
-`
- *%
-name
-
-"
-context_layer_5a
-const
-var_202
-
-
-*
-name
-
-
-"
-op_202*!
-val
-
-
-
-
-
- a
-const
-var_207
-
-
-*
-name
-
-
-"
-op_207*!
-val
-
-
-
-
-
-`€‰
-	transpose
-perm
-	
-var_202
-x
-
-context_layer_5)
-var_203
-
-
-`
-
- *"
-name
-
-"
-transpose_52x
-reshape
-shape
-	
-var_207
-x
-	
-var_203%
-input_37
-
-
-`
-€*
-name
-
-"
-
-input_37þ
-linearE
-bias=
-;
-9model_roberta_encoder_layer_1_attention_output_dense_bias
-x
-
-
-input_37S
-weightI
-G
-Emodel_roberta_encoder_layer_1_attention_output_dense_weight_quantized%
-input_39
-
-
-`
-€*
-name
-
-"
-
-linear_9r
-add
-y
-
-
-input_31
-x
-
-
-input_39%
-input_41
-
-
-`
-€*
-name
-
-"
-
-input_41x
-const
-input_43_axes_0
-
-
-*%
-name
-
-"
-input_43_axes_0*'
-val 
-
-
-
-
-
-ÿÿÿÿÿÿÿÿÿ³
-
-layer_norm
-axes
-
-input_43_axes_0
-epsilon
-
-
-var_10L
-gammaC
-A
-?model_roberta_encoder_layer_1_attention_output_LayerNorm_weight
-x
-
-
-input_41I
-betaA
-?
-=model_roberta_encoder_layer_1_attention_output_LayerNorm_bias%
-input_43
-
-
-`
-€*
-name
-
-"
-
-input_43÷
-linearA
-bias9
-7
-5model_roberta_encoder_layer_1_intermediate_dense_bias
-x
-
-
-input_43O
-weightE
-C
-Amodel_roberta_encoder_layer_1_intermediate_dense_weight_quantized%
-input_45
-
-
-`
-€*
-name
-
-"
-	linear_10c
-const
-input_47_mode_0
-*%
-name
-
-"
-input_47_mode_0*
-val
-
-	"
-EXACT}
-gelu
-mode
-
-input_47_mode_0
-x
-
-
-input_45%
-input_47
-
-
-`
-€*
-name
-
-"
-
-input_47ë
-linear;
-bias3
-1
-/model_roberta_encoder_layer_1_output_dense_bias
-x
-
-
-input_47I
-weight?
-=
-;model_roberta_encoder_layer_1_output_dense_weight_quantized%
-input_49
-
-
-`
-€*
-name
-
-"
-	linear_11r
-add
-y
-
-
-input_43
-x
-
-
-input_49%
-input_51
-
-
-`
-€*
-name
-
-"
-
-input_51x
-const
-input_53_axes_0
-
-
-*%
-name
-
-"
-input_53_axes_0*'
-val 
-
-
-
-
-
-ÿÿÿÿÿÿÿÿÿŸ
-
-layer_norm
-axes
-
-input_53_axes_0
-epsilon
-
-
-var_10B
-gamma9
-7
-5model_roberta_encoder_layer_1_output_LayerNorm_weight
-x
-
-
-input_51?
-beta7
-5
-3model_roberta_encoder_layer_1_output_LayerNorm_bias%
-input_53
-
-
-`
-€*
-name
-
-"
-
-input_53÷
-linearC
-bias;
-9
-7model_roberta_encoder_layer_2_attention_self_query_bias
-x
-
-
-input_53Q
-weightG
-E
-Cmodel_roberta_encoder_layer_2_attention_self_query_weight_quantized!
-x_33
-
-
-`
-€*
-name
-
-"
-	linear_12ó
-linearA
-bias9
-7
-5model_roberta_encoder_layer_2_attention_self_key_bias
-x
-
-
-input_53O
-weightE
-C
-Amodel_roberta_encoder_layer_2_attention_self_key_weight_quantized!
-x_25
-
-
-`
-€*
-name
-
-"
-	linear_13a
-const
-var_252
-
-
-*
-name
-
-
-"
-op_252*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_252
-x
-
-x_25&
-x_27
-
-
-`
-
- *
-name
-
-
-"
-x_27÷
-linearC
-bias;
-9
-7model_roberta_encoder_layer_2_attention_self_value_bias
-x
-
-
-input_53Q
-weightG
-E
-Cmodel_roberta_encoder_layer_2_attention_self_value_weight_quantized!
-x_29
-
-
-`
-€*
-name
-
-"
-	linear_14a
-const
-var_261
-
-
-*
-name
-
-
-"
-op_261*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_261
-x
-
-x_29&
-x_31
-
-
-`
-
- *
-name
-
-
-"
-x_31s
-const
-var_263
-
-
-*
-name
-
-
-"
-op_263*3
-val,
-
-
-
-
- ýÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿa
-const
-var_267
-
-
-*
-name
-
-
-"
-op_267*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_267
-x
-
-x_33&
-x_35
-
-
-`
-
- *
-name
-
-
-"
-x_35
-const(
- attention_scores_9_transpose_x_0
-*6
-name.
-&
-$""
- attention_scores_9_transpose_x_0*
-val
-
-
- 
-const(
- attention_scores_9_transpose_y_0
-*6
-name.
-&
-$""
- attention_scores_9_transpose_y_0*
-val
-
-
- Œ
-const#
-transpose_28_perm_0
-
-
-*)
-name!
-
-"
-transpose_28_perm_0*3
-val,
-
-
-
-
- ýÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿŒ
-const#
-transpose_29_perm_0
-
-
-*)
-name!
-
-"
-transpose_29_perm_0*3
-val,
-
-
-
-
- ÿÿÿÿÿÿÿÿÿýÿÿÿÿÿÿÿÿ
-	transpose
-perm
-
-transpose_29_perm_0
-x
-
-x_27.
-transpose_29
-
-
-
- 
-`*"
-name
-
-"
-transpose_50
-	transpose
-perm
-
-transpose_28_perm_0
-x
-
-x_35.
-transpose_28
-
-
-
-`
- *"
-name
-
-"
-transpose_51€
-matmul3
-transpose_x$
-"
- attention_scores_9_transpose_x_0
-y
-
-transpose_29
-x
-
-transpose_283
-transpose_y$
-"
- attention_scores_9_transpose_y_04
-attention_scores_9
-
-
-
-`
-`*(
-name 
-
-"
-attention_scores_9†
-const)
-!_inversed_attention_scores_11_y_0
-*7
-name/
-'
-%"#
-!_inversed_attention_scores_11_y_0*
-val
-
-
-
-
-ó5>Ä
-mul*
-y%
-#
-!_inversed_attention_scores_11_y_0
-x
-
-attention_scores_9?
-_inversed_attention_scores_11
-
-
-
-`
-`*3
-name+
-#
-!"
-_inversed_attention_scores_11”
-add
-y
-
-attention_mask_1&
-x!
-
-_inversed_attention_scores_11*
-input_55
-
-
-
-`
-`*
-name
-
-"
-
-input_55|
-softmax
-x
-
-
-input_55
-axis
-
-
-var_12*
-input_57
-
-
-
-`
-`*
-name
-
-"
-
-input_57{
-const%
-context_layer_9_transpose_x_0
-*3
-name+
-#
-!"
-context_layer_9_transpose_x_0*
-val
-
-
- {
-const%
-context_layer_9_transpose_y_0
-*3
-name+
-#
-!"
-context_layer_9_transpose_y_0*
-val
-
-
- „
-	transpose
-perm
-	
-var_263
-x
-
-x_31/
-value_layer_5
-
-
-
-`
- *"
-name
-
-"
-transpose_49ñ
-matmul0
-transpose_x!
-
-context_layer_9_transpose_x_0
-y
-
-value_layer_5
-x
-
-
-input_570
-transpose_y!
-
-context_layer_9_transpose_y_01
-context_layer_9
-
-
-
-`
- *%
-name
-
-"
-context_layer_9a
-const
-var_279
-
-
-*
-name
-
-
-"
-op_279*!
-val
-
-
-
-
-
- a
-const
-var_284
-
-
-*
-name
-
-
-"
-op_284*!
-val
-
-
-
-
-
-`€‰
-	transpose
-perm
-	
-var_279
-x
-
-context_layer_9)
-var_280
-
-
-`
-
- *"
-name
-
-"
-transpose_48x
-reshape
-shape
-	
-var_284
-x
-	
-var_280%
-input_59
-
-
-`
-€*
-name
-
-"
-
-input_59ÿ
-linearE
-bias=
-;
-9model_roberta_encoder_layer_2_attention_output_dense_bias
-x
-
-
-input_59S
-weightI
-G
-Emodel_roberta_encoder_layer_2_attention_output_dense_weight_quantized%
-input_61
-
-
-`
-€*
-name
-
-"
-	linear_15r
-add
-y
-
-
-input_53
-x
-
-
-input_61%
-input_63
-
-
-`
-€*
-name
-
-"
-
-input_63x
-const
-input_65_axes_0
-
-
-*%
-name
-
-"
-input_65_axes_0*'
-val 
-
-
-
-
-
-ÿÿÿÿÿÿÿÿÿ³
-
-layer_norm
-axes
-
-input_65_axes_0
-epsilon
-
-
-var_10L
-gammaC
-A
-?model_roberta_encoder_layer_2_attention_output_LayerNorm_weight
-x
-
-
-input_63I
-betaA
-?
-=model_roberta_encoder_layer_2_attention_output_LayerNorm_bias%
-input_65
-
-
-`
-€*
-name
-
-"
-
-input_65÷
-linearA
-bias9
-7
-5model_roberta_encoder_layer_2_intermediate_dense_bias
-x
-
-
-input_65O
-weightE
-C
-Amodel_roberta_encoder_layer_2_intermediate_dense_weight_quantized%
-input_67
-
-
-`
-€*
-name
-
-"
-	linear_16c
-const
-input_69_mode_0
-*%
-name
-
-"
-input_69_mode_0*
-val
-
-	"
-EXACT}
-gelu
-mode
-
-input_69_mode_0
-x
-
-
-input_67%
-input_69
-
-
-`
-€*
-name
-
-"
-
-input_69ë
-linear;
-bias3
-1
-/model_roberta_encoder_layer_2_output_dense_bias
-x
-
-
-input_69I
-weight?
-=
-;model_roberta_encoder_layer_2_output_dense_weight_quantized%
-input_71
-
-
-`
-€*
-name
-
-"
-	linear_17r
-add
-y
-
-
-input_65
-x
-
-
-input_71%
-input_73
-
-
-`
-€*
-name
-
-"
-
-input_73x
-const
-input_75_axes_0
-
-
-*%
-name
-
-"
-input_75_axes_0*'
-val 
-
-
-
-
-
-ÿÿÿÿÿÿÿÿÿŸ
-
-layer_norm
-axes
-
-input_75_axes_0
-epsilon
-
-
-var_10B
-gamma9
-7
-5model_roberta_encoder_layer_2_output_LayerNorm_weight
-x
-
-
-input_73?
-beta7
-5
-3model_roberta_encoder_layer_2_output_LayerNorm_bias%
-input_75
-
-
-`
-€*
-name
-
-"
-
-input_75÷
-linearC
-bias;
-9
-7model_roberta_encoder_layer_3_attention_self_query_bias
-x
-
-
-input_75Q
-weightG
-E
-Cmodel_roberta_encoder_layer_3_attention_self_query_weight_quantized!
-x_45
-
-
-`
-€*
-name
-
-"
-	linear_18ó
-linearA
-bias9
-7
-5model_roberta_encoder_layer_3_attention_self_key_bias
-x
-
-
-input_75O
-weightE
-C
-Amodel_roberta_encoder_layer_3_attention_self_key_weight_quantized!
-x_37
-
-
-`
-€*
-name
-
-"
-	linear_19a
-const
-var_329
-
-
-*
-name
-
-
-"
-op_329*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_329
-x
-
-x_37&
-x_39
-
-
-`
-
- *
-name
-
-
-"
-x_39÷
-linearC
-bias;
-9
-7model_roberta_encoder_layer_3_attention_self_value_bias
-x
-
-
-input_75Q
-weightG
-E
-Cmodel_roberta_encoder_layer_3_attention_self_value_weight_quantized!
-x_41
-
-
-`
-€*
-name
-
-"
-	linear_20a
-const
-var_338
-
-
-*
-name
-
-
-"
-op_338*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_338
-x
-
-x_41&
-x_43
-
-
-`
-
- *
-name
-
-
-"
-x_43s
-const
-var_340
-
-
-*
-name
-
-
-"
-op_340*3
-val,
-
-
-
-
- ýÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿa
-const
-var_344
-
-
-*
-name
-
-
-"
-op_344*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_344
-x
-
-x_45&
-x_47
-
-
-`
-
- *
-name
-
-
-"
-x_47ƒ
-const)
-!attention_scores_13_transpose_x_0
-*7
-name/
-'
-%"#
-!attention_scores_13_transpose_x_0*
-val
-
-
- ƒ
-const)
-!attention_scores_13_transpose_y_0
-*7
-name/
-'
-%"#
-!attention_scores_13_transpose_y_0*
-val
-
-
- Œ
-const#
-transpose_30_perm_0
-
-
-*)
-name!
-
-"
-transpose_30_perm_0*3
-val,
-
-
-
-
- ýÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿŒ
-const#
-transpose_31_perm_0
-
-
-*)
-name!
-
-"
-transpose_31_perm_0*3
-val,
-
-
-
-
- ÿÿÿÿÿÿÿÿÿýÿÿÿÿÿÿÿÿ
-	transpose
-perm
-
-transpose_31_perm_0
-x
-
-x_39.
-transpose_31
-
-
-
- 
-`*"
-name
-
-"
-transpose_46
-	transpose
-perm
-
-transpose_30_perm_0
-x
-
-x_47.
-transpose_30
-
-
-
-`
- *"
-name
-
-"
-transpose_47„
-matmul4
-transpose_x%
-#
-!attention_scores_13_transpose_x_0
-y
-
-transpose_31
-x
-
-transpose_304
-transpose_y%
-#
-!attention_scores_13_transpose_y_05
-attention_scores_13
-
-
-
-`
-`*)
-name!
-
-"
-attention_scores_13†
-const)
-!_inversed_attention_scores_15_y_0
-*7
-name/
-'
-%"#
-!_inversed_attention_scores_15_y_0*
-val
-
-
-
-
-ó5>Å
-mul*
-y%
-#
-!_inversed_attention_scores_15_y_0
-x
-
-attention_scores_13?
-_inversed_attention_scores_15
-
-
-
-`
-`*3
-name+
-#
-!"
-_inversed_attention_scores_15”
-add
-y
-
-attention_mask_1&
-x!
-
-_inversed_attention_scores_15*
-input_77
-
-
-
-`
-`*
-name
-
-"
-
-input_77|
-softmax
-x
-
-
-input_77
-axis
-
-
-var_12*
-input_79
-
-
-
-`
-`*
-name
-
-"
-
-input_79}
-const&
-context_layer_13_transpose_x_0
-*4
-name,
-$
-"" 
-context_layer_13_transpose_x_0*
-val
-
-
- }
-const&
-context_layer_13_transpose_y_0
-*4
-name,
-$
-"" 
-context_layer_13_transpose_y_0*
-val
-
-
- „
-	transpose
-perm
-	
-var_340
-x
-
-x_43/
-value_layer_7
-
-
-
-`
- *"
-name
-
-"
-transpose_45õ
-matmul1
-transpose_x"
- 
-context_layer_13_transpose_x_0
-y
-
-value_layer_7
-x
-
-
-input_791
-transpose_y"
- 
-context_layer_13_transpose_y_02
-context_layer_13
-
-
-
-`
- *&
-name
-
-"
-context_layer_13a
-const
-var_356
-
-
-*
-name
-
-
-"
-op_356*!
-val
-
-
-
-
-
- a
-const
-var_361
-
-
-*
-name
-
-
-"
-op_361*!
-val
-
-
-
-
-
-`€Š
-	transpose
-perm
-	
-var_356
-x
-
-context_layer_13)
-var_357
-
-
-`
-
- *"
-name
-
-"
-transpose_44x
-reshape
-shape
-	
-var_361
-x
-	
-var_357%
-input_81
-
-
-`
-€*
-name
-
-"
-
-input_81ÿ
-linearE
-bias=
-;
-9model_roberta_encoder_layer_3_attention_output_dense_bias
-x
-
-
-input_81S
-weightI
-G
-Emodel_roberta_encoder_layer_3_attention_output_dense_weight_quantized%
-input_83
-
-
-`
-€*
-name
-
-"
-	linear_21r
-add
-y
-
-
-input_75
-x
-
-
-input_83%
-input_85
-
-
-`
-€*
-name
-
-"
-
-input_85x
-const
-input_87_axes_0
-
-
-*%
-name
-
-"
-input_87_axes_0*'
-val 
-
-
-
-
-
-ÿÿÿÿÿÿÿÿÿ³
-
-layer_norm
-axes
-
-input_87_axes_0
-epsilon
-
-
-var_10L
-gammaC
-A
-?model_roberta_encoder_layer_3_attention_output_LayerNorm_weight
-x
-
-
-input_85I
-betaA
-?
-=model_roberta_encoder_layer_3_attention_output_LayerNorm_bias%
-input_87
-
-
-`
-€*
-name
-
-"
-
-input_87÷
-linearA
-bias9
-7
-5model_roberta_encoder_layer_3_intermediate_dense_bias
-x
-
-
-input_87O
-weightE
-C
-Amodel_roberta_encoder_layer_3_intermediate_dense_weight_quantized%
-input_89
-
-
-`
-€*
-name
-
-"
-	linear_22c
-const
-input_91_mode_0
-*%
-name
-
-"
-input_91_mode_0*
-val
-
-	"
-EXACT}
-gelu
-mode
-
-input_91_mode_0
-x
-
-
-input_89%
-input_91
-
-
-`
-€*
-name
-
-"
-
-input_91ë
-linear;
-bias3
-1
-/model_roberta_encoder_layer_3_output_dense_bias
-x
-
-
-input_91I
-weight?
-=
-;model_roberta_encoder_layer_3_output_dense_weight_quantized%
-input_93
-
-
-`
-€*
-name
-
-"
-	linear_23r
-add
-y
-
-
-input_87
-x
-
-
-input_93%
-input_95
-
-
-`
-€*
-name
-
-"
-
-input_95x
-const
-input_97_axes_0
-
-
-*%
-name
-
-"
-input_97_axes_0*'
-val 
-
-
-
-
-
-ÿÿÿÿÿÿÿÿÿŸ
-
-layer_norm
-axes
-
-input_97_axes_0
-epsilon
-
-
-var_10B
-gamma9
-7
-5model_roberta_encoder_layer_3_output_LayerNorm_weight
-x
-
-
-input_95?
-beta7
-5
-3model_roberta_encoder_layer_3_output_LayerNorm_bias%
-input_97
-
-
-`
-€*
-name
-
-"
-
-input_97÷
-linearC
-bias;
-9
-7model_roberta_encoder_layer_4_attention_self_query_bias
-x
-
-
-input_97Q
-weightG
-E
-Cmodel_roberta_encoder_layer_4_attention_self_query_weight_quantized!
-x_57
-
-
-`
-€*
-name
-
-"
-	linear_24ó
-linearA
-bias9
-7
-5model_roberta_encoder_layer_4_attention_self_key_bias
-x
-
-
-input_97O
-weightE
-C
-Amodel_roberta_encoder_layer_4_attention_self_key_weight_quantized!
-x_49
-
-
-`
-€*
-name
-
-"
-	linear_25a
-const
-var_406
-
-
-*
-name
-
-
-"
-op_406*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_406
-x
-
-x_49&
-x_51
-
-
-`
-
- *
-name
-
-
-"
-x_51÷
-linearC
-bias;
-9
-7model_roberta_encoder_layer_4_attention_self_value_bias
-x
-
-
-input_97Q
-weightG
-E
-Cmodel_roberta_encoder_layer_4_attention_self_value_weight_quantized!
-x_53
-
-
-`
-€*
-name
-
-"
-	linear_26a
-const
-var_415
-
-
-*
-name
-
-
-"
-op_415*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_415
-x
-
-x_53&
-x_55
-
-
-`
-
- *
-name
-
-
-"
-x_55s
-const
-var_417
-
-
-*
-name
-
-
-"
-op_417*3
-val,
-
-
-
-
- ýÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿa
-const
-var_421
-
-
-*
-name
-
-
-"
-op_421*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_421
-x
-
-x_57&
-x_59
-
-
-`
-
- *
-name
-
-
-"
-x_59ƒ
-const)
-!attention_scores_17_transpose_x_0
-*7
-name/
-'
-%"#
-!attention_scores_17_transpose_x_0*
-val
-
-
- ƒ
-const)
-!attention_scores_17_transpose_y_0
-*7
-name/
-'
-%"#
-!attention_scores_17_transpose_y_0*
-val
-
-
- Œ
-const#
-transpose_32_perm_0
-
-
-*)
-name!
-
-"
-transpose_32_perm_0*3
-val,
-
-
-
-
- ýÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿŒ
-const#
-transpose_33_perm_0
-
-
-*)
-name!
-
-"
-transpose_33_perm_0*3
-val,
-
-
-
-
- ÿÿÿÿÿÿÿÿÿýÿÿÿÿÿÿÿÿ
-	transpose
-perm
-
-transpose_33_perm_0
-x
-
-x_51.
-transpose_33
-
-
-
- 
-`*"
-name
-
-"
-transpose_42
-	transpose
-perm
-
-transpose_32_perm_0
-x
-
-x_59.
-transpose_32
-
-
-
-`
- *"
-name
-
-"
-transpose_43„
-matmul4
-transpose_x%
-#
-!attention_scores_17_transpose_x_0
-y
-
-transpose_33
-x
-
-transpose_324
-transpose_y%
-#
-!attention_scores_17_transpose_y_05
-attention_scores_17
-
-
-
-`
-`*)
-name!
-
-"
-attention_scores_17†
-const)
-!_inversed_attention_scores_19_y_0
-*7
-name/
-'
-%"#
-!_inversed_attention_scores_19_y_0*
-val
-
-
-
-
-ó5>Å
-mul*
-y%
-#
-!_inversed_attention_scores_19_y_0
-x
-
-attention_scores_17?
-_inversed_attention_scores_19
-
-
-
-`
-`*3
-name+
-#
-!"
-_inversed_attention_scores_19”
-add
-y
-
-attention_mask_1&
-x!
-
-_inversed_attention_scores_19*
-input_99
-
-
-
-`
-`*
-name
-
-"
-
-input_99~
-softmax
-x
-
-
-input_99
-axis
-
-
-var_12+
-	input_101
-
-
-
-`
-`*
-name
-
-"
-	input_101}
-const&
-context_layer_17_transpose_x_0
-*4
-name,
-$
-"" 
-context_layer_17_transpose_x_0*
-val
-
-
- }
-const&
-context_layer_17_transpose_y_0
-*4
-name,
-$
-"" 
-context_layer_17_transpose_y_0*
-val
-
-
- „
-	transpose
-perm
-	
-var_417
-x
-
-x_55/
-value_layer_9
-
-
-
-`
- *"
-name
-
-"
-transpose_41ö
-matmul1
-transpose_x"
- 
-context_layer_17_transpose_x_0
-y
-
-value_layer_9
-x
-
-	input_1011
-transpose_y"
- 
-context_layer_17_transpose_y_02
-context_layer_17
-
-
-
-`
- *&
-name
-
-"
-context_layer_17a
-const
-var_433
-
-
-*
-name
-
-
-"
-op_433*!
-val
-
-
-
-
-
- a
-const
-var_438
-
-
-*
-name
-
-
-"
-op_438*!
-val
-
-
-
-
-
-`€Š
-	transpose
-perm
-	
-var_433
-x
-
-context_layer_17)
-var_434
-
-
-`
-
- *"
-name
-
-"
-transpose_40z
-reshape
-shape
-	
-var_438
-x
-	
-var_434&
-	input_103
-
-
-`
-€*
-name
-
-"
-	input_103
-linearE
-bias=
-;
-9model_roberta_encoder_layer_4_attention_output_dense_bias
-x
-
-	input_103S
-weightI
-G
-Emodel_roberta_encoder_layer_4_attention_output_dense_weight_quantized&
-	input_105
-
-
-`
-€*
-name
-
-"
-	linear_27u
-add
-y
-
-
-input_97
-x
-
-	input_105&
-	input_107
-
-
-`
-€*
-name
-
-"
-	input_107z
-const 
-input_109_axes_0
-
-
-*&
-name
-
-"
-input_109_axes_0*'
-val 
-
-
-
-
-
-ÿÿÿÿÿÿÿÿÿ·
-
-layer_norm
-axes
-
-input_109_axes_0
-epsilon
-
-
-var_10L
-gammaC
-A
-?model_roberta_encoder_layer_4_attention_output_LayerNorm_weight
-x
-
-	input_107I
-betaA
-?
-=model_roberta_encoder_layer_4_attention_output_LayerNorm_bias&
-	input_109
-
-
-`
-€*
-name
-
-"
-	input_109ù
-linearA
-bias9
-7
-5model_roberta_encoder_layer_4_intermediate_dense_bias
-x
-
-	input_109O
-weightE
-C
-Amodel_roberta_encoder_layer_4_intermediate_dense_weight_quantized&
-	input_111
-
-
-`
-€*
-name
-
-"
-	linear_28e
-const
-input_113_mode_0
-*&
-name
-
-"
-input_113_mode_0*
-val
-
-	"
-EXACT
-gelu
-mode
-
-input_113_mode_0
-x
-
-	input_111&
-	input_113
-
-
-`
-€*
-name
-
-"
-	input_113í
-linear;
-bias3
-1
-/model_roberta_encoder_layer_4_output_dense_bias
-x
-
-	input_113I
-weight?
-=
-;model_roberta_encoder_layer_4_output_dense_weight_quantized&
-	input_115
-
-
-`
-€*
-name
-
-"
-	linear_29v
-add
-y
-
-	input_109
-x
-
-	input_115&
-	input_117
-
-
-`
-€*
-name
-
-"
-	input_117z
-const 
-input_119_axes_0
-
-
-*&
-name
-
-"
-input_119_axes_0*'
-val 
-
-
-
-
-
-ÿÿÿÿÿÿÿÿÿ£
-
-layer_norm
-axes
-
-input_119_axes_0
-epsilon
-
-
-var_10B
-gamma9
-7
-5model_roberta_encoder_layer_4_output_LayerNorm_weight
-x
-
-	input_117?
-beta7
-5
-3model_roberta_encoder_layer_4_output_LayerNorm_bias&
-	input_119
-
-
-`
-€*
-name
-
-"
-	input_119ø
-linearC
-bias;
-9
-7model_roberta_encoder_layer_5_attention_self_query_bias
-x
-
-	input_119Q
-weightG
-E
-Cmodel_roberta_encoder_layer_5_attention_self_query_weight_quantized!
-x_69
-
-
-`
-€*
-name
-
-"
-	linear_30ô
-linearA
-bias9
-7
-5model_roberta_encoder_layer_5_attention_self_key_bias
-x
-
-	input_119O
-weightE
-C
-Amodel_roberta_encoder_layer_5_attention_self_key_weight_quantized!
-x_61
-
-
-`
-€*
-name
-
-"
-	linear_31a
-const
-var_483
-
-
-*
-name
-
-
-"
-op_483*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_483
-x
-
-x_61&
-x_63
-
-
-`
-
- *
-name
-
-
-"
-x_63ø
-linearC
-bias;
-9
-7model_roberta_encoder_layer_5_attention_self_value_bias
-x
-
-	input_119Q
-weightG
-E
-Cmodel_roberta_encoder_layer_5_attention_self_value_weight_quantized!
-x_65
-
-
-`
-€*
-name
-
-"
-	linear_32a
-const
-var_492
-
-
-*
-name
-
-
-"
-op_492*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_492
-x
-
-x_65&
-x_67
-
-
-`
-
- *
-name
-
-
-"
-x_67s
-const
-var_494
-
-
-*
-name
-
-
-"
-op_494*3
-val,
-
-
-
-
- ýÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿa
-const
-var_498
-
-
-*
-name
-
-
-"
-op_498*!
-val
-
-
-
-
-
-` r
-reshape
-shape
-	
-var_498
-x
-
-x_69&
-x_71
-
-
-`
-
- *
-name
-
-
-"
-x_71ƒ
-const)
-!attention_scores_21_transpose_x_0
-*7
-name/
-'
-%"#
-!attention_scores_21_transpose_x_0*
-val
-
-
- ƒ
-const)
-!attention_scores_21_transpose_y_0
-*7
-name/
-'
-%"#
-!attention_scores_21_transpose_y_0*
-val
-
-
- Œ
-const#
-transpose_34_perm_0
-
-
-*)
-name!
-
-"
-transpose_34_perm_0*3
-val,
-
-
-
-
- ýÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿŒ
-const#
-transpose_35_perm_0
-
-
-*)
-name!
-
-"
-transpose_35_perm_0*3
-val,
-
-
-
-
- ÿÿÿÿÿÿÿÿÿýÿÿÿÿÿÿÿÿ
-	transpose
-perm
-
-transpose_35_perm_0
-x
-
-x_63.
-transpose_35
-
-
-
- 
-`*"
-name
-
-"
-transpose_38
-	transpose
-perm
-
-transpose_34_perm_0
-x
-
-x_71.
-transpose_34
-
-
-
-`
- *"
-name
-
-"
-transpose_39„
-matmul4
-transpose_x%
-#
-!attention_scores_21_transpose_x_0
-y
-
-transpose_35
-x
-
-transpose_344
-transpose_y%
-#
-!attention_scores_21_transpose_y_05
-attention_scores_21
-
-
-
-`
-`*)
-name!
-
-"
-attention_scores_21€
-const&
-_inversed_attention_scores_y_0
-*4
-name,
-$
-"" 
-_inversed_attention_scores_y_0*
-val
-
-
-
-
-ó5>¼
-mul'
-y"
- 
-_inversed_attention_scores_y_0
-x
-
-attention_scores_21<
-_inversed_attention_scores
-
-
-
-`
-`*0
-name(
- 
-"
-_inversed_attention_scores“
-add
-y
-
-attention_mask_1#
-x
-
-_inversed_attention_scores+
-	input_121
-
-
-
-`
-`*
-name
-
-"
-	input_121
-softmax
-x
-
-	input_121
-axis
-
-
-var_12+
-	input_123
-
-
-
-`
-`*
-name
-
-"
-	input_123}
-const&
-context_layer_21_transpose_x_0
-*4
-name,
-$
-"" 
-context_layer_21_transpose_x_0*
-val
-
-
- }
-const&
-context_layer_21_transpose_y_0
-*4
-name,
-$
-"" 
-context_layer_21_transpose_y_0*
-val
-
-
- ‚
-	transpose
-perm
-	
-var_494
-x
-
-x_67-
-value_layer
-
-
-
-`
- *"
-name
-
-"
-transpose_37ô
-matmul1
-transpose_x"
- 
-context_layer_21_transpose_x_0
-y
-
-value_layer
-x
-
-	input_1231
-transpose_y"
- 
-context_layer_21_transpose_y_02
-context_layer_21
-
-
-
-`
- *&
-name
-
-"
-context_layer_21a
-const
-var_510
-
-
-*
-name
-
-
-"
-op_510*!
-val
-
-
-
-
-
- a
-const
-var_515
-
-
-*
-name
-
-
-"
-op_515*!
-val
-
-
-
-
-
-`€Š
-	transpose
-perm
-	
-var_510
-x
-
-context_layer_21)
-var_511
-
-
-`
-
- *"
-name
-
-"
-transpose_36z
-reshape
-shape
-	
-var_515
-x
-	
-var_511&
-	input_125
-
-
-`
-€*
-name
-
-"
-	input_125
-linearE
-bias=
-;
-9model_roberta_encoder_layer_5_attention_output_dense_bias
-x
-
-	input_125S
-weightI
-G
-Emodel_roberta_encoder_layer_5_attention_output_dense_weight_quantized&
-	input_127
-
-
-`
-€*
-name
-
-"
-	linear_33v
-add
-y
-
-	input_119
-x
-
-	input_127&
-	input_129
-
-
-`
-€*
-name
-
-"
-	input_129z
-const 
-input_131_axes_0
-
-
-*&
-name
-
-"
-input_131_axes_0*'
-val 
-
-
-
-
-
-ÿÿÿÿÿÿÿÿÿ·
-
-layer_norm
-axes
-
-input_131_axes_0
-epsilon
-
-
-var_10L
-gammaC
-A
-?model_roberta_encoder_layer_5_attention_output_LayerNorm_weight
-x
-
-	input_129I
-betaA
-?
-=model_roberta_encoder_layer_5_attention_output_LayerNorm_bias&
-	input_131
-
-
-`
-€*
-name
-
-"
-	input_131ù
-linearA
-bias9
-7
-5model_roberta_encoder_layer_5_intermediate_dense_bias
-x
-
-	input_131O
-weightE
-C
-Amodel_roberta_encoder_layer_5_intermediate_dense_weight_quantized&
-	input_133
-
-
-`
-€*
-name
-
-"
-	linear_34e
-const
-input_135_mode_0
-*&
-name
-
-"
-input_135_mode_0*
-val
-
-	"
-EXACT
-gelu
-mode
-
-input_135_mode_0
-x
-
-	input_133&
-	input_135
-
-
-`
-€*
-name
-
-"
-	input_135í
-linear;
-bias3
-1
-/model_roberta_encoder_layer_5_output_dense_bias
-x
-
-	input_135I
-weight?
-=
-;model_roberta_encoder_layer_5_output_dense_weight_quantized&
-	input_137
-
-
-`
-€*
-name
-
-"
-	linear_35v
-add
-y
-
-	input_131
-x
-
-	input_137&
-	input_139
-
-
-`
-€*
-name
-
-"
-	input_139x
-const
-features_axes_0
-
-
-*%
-name
-
-"
-features_axes_0*'
-val 
-
-
-
-
-
-ÿÿÿÿÿÿÿÿÿ 
-
-layer_norm
-axes
-
-features_axes_0
-epsilon
-
-
-var_10B
-gamma9
-7
-5model_roberta_encoder_layer_5_output_LayerNorm_weight
-x
-
-	input_139?
-beta7
-5
-3model_roberta_encoder_layer_5_output_LayerNorm_bias%
-features
-
-
-`
-€*
-name
-
-"
-
-featuresp
-const
-var_547_begin_0
-
-
-*$
-name
-
-"
-op_547_begin_0* 
-val
-
-
-	
-
-   m
-const
-var_547_end_0
-
-
-*"
-name
-
-"
-op_547_end_0*!
-val
-
-
-
-
-
-€v
-const"
-var_547_end_mask_0
-
-
-*'
-name
-
-"
-op_547_end_mask_0* 
-val
-
-
-	
-
- ~
-const&
-var_547_squeeze_mask_0
-
-
-*+
-name#
-
-"
-op_547_squeeze_mask_0* 
-val
-
-
-	
-
-  é
-slice_by_index"
-end_mask
-
-var_547_end_mask_0*
-squeeze_mask
-
-var_547_squeeze_mask_0
-begin
-
-var_547_begin_0
-x
-
-
-features
-end
-
-var_547_end_0
-var_547
-
-
-€*
-name
-
-
-"
-op_547µ
-linear'
-bias
-
-model_classifier_dense_bias
-x
-	
-var_5475
-weight+
-)
-'model_classifier_dense_weight_quantized
-x
-
-
-€*
-name
-
-"
-	linear_36U
-tanh
-
-x
-
-x 
-	input_145
-
-
-€*
-name
-
-"
-	input_145Â
-linear*
-bias"
- 
-model_classifier_out_proj_bias
-x
-
-	input_1458
-weight.
-,
-*model_classifier_out_proj_weight_quantized
-var_557
-
-
-*
-name
-
-"
-	linear_37^
-sigmoid
-x
-	
-var_557#
-probabilities
-
-
-*
-name
-
-
-"
-op_558
