@@ -53,6 +53,106 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(input.value as? String, "Calm note")
     }
 
+    func testTimelineCameraShortcutAndZoomPresets() {
+        let app = launch(args: ["-inMemory", "-seed", "3", "-openTimeline", "-photoFixtures", "-appearance", "light"])
+        let camera = app.buttons["timeline.camera"]
+        XCTAssertTrue(camera.waitForExistence(timeout: 5))
+        XCTAssertTrue(camera.isHittable)
+        XCTAssertTrue(app.buttons["timeline.new"].isHittable)
+        XCTAssertTrue(app.buttons["timeline.mic"].isHittable)
+        attachScreenshot("timeline-shortcuts")
+
+        camera.tap()
+        let close = app.buttons["camera.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textViews["input.text"].exists)
+        XCTAssertFalse(app.staticTexts["camera.caption"].exists)
+        let wide = app.buttons["camera.zoom.1×"]
+        let ultraWide = app.buttons["camera.zoom.0.5×"]
+        let zoomed = app.buttons["camera.zoom.2×"]
+        XCTAssertTrue(wide.waitForExistence(timeout: 5))
+        XCTAssertTrue(wide.isSelected)
+        XCTAssertTrue(ultraWide.isHittable)
+        XCTAssertTrue(zoomed.isHittable)
+        zoomed.tap()
+        XCTAssertTrue(zoomed.isSelected)
+        XCTAssertFalse(wide.isSelected)
+        attachScreenshot("camera-zoom")
+
+        close.tap()
+        XCTAssertTrue(camera.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textViews["input.text"].exists)
+        camera.tap()
+        let shutter = app.buttons["camera.shutter"]
+        XCTAssertTrue(shutter.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["camera.zoom.1×"].waitForExistence(timeout: 5))
+        shutter.tap()
+        let retake = app.buttons["camera.retake"]
+        XCTAssertTrue(retake.waitForExistence(timeout: 5))
+        XCTAssertFalse(wide.exists)
+        retake.tap()
+        XCTAssertTrue(wide.waitForExistence(timeout: 5))
+        shutter.tap()
+        let keep = app.buttons["camera.keep"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+        let composer = app.textViews["input.text"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["input.photoPreview"].exists)
+        app.buttons["input.camera"].tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        composer.tap()
+        composer.typeText("Caption from the timeline")
+        app.buttons["input.done"].tap()
+        XCTAssertTrue(app.otherElements["tag.pad"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["tag.photoPreview"].waitForExistence(timeout: 3))
+        app.buttons["tag.back"].tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["input.photoPreview"].exists)
+    }
+
+    func testTimelineMicShortcutImmediatelyStartsDictation() {
+        let app = launch(args: ["-inMemory", "-openTimeline"])
+        let shortcut = app.buttons["timeline.mic"]
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 5))
+        shortcut.tap()
+
+        let stop = app.buttons.matching(NSPredicate(format: "identifier == 'input.mic' AND label == 'Stop dictation'")).firstMatch
+        let hint = app.staticTexts["input.dictationHint"]
+        let microphonePrompt = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts
+            .matching(NSPredicate(format: "label CONTAINS[c] 'microphone' OR label CONTAINS[c] 'speech'")).firstMatch
+        let started = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            stop.exists || hint.exists || microphonePrompt.exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [started], timeout: 10), .completed)
+        if microphonePrompt.exists {
+            let deny = microphonePrompt.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Don'")).firstMatch
+            if deny.exists { deny.tap() }
+        }
+        XCTAssertTrue(app.textViews["input.text"].waitForExistence(timeout: 5))
+        XCTAssertFalse(shortcut.exists)
+    }
+
+    private func attachScreenshot(_ name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let env = ProcessInfo.processInfo.environment
+        if let path = env["VOID_SHOTS"] ?? env["TEST_RUNNER_VOID_SHOTS"], !path.isEmpty {
+            let directory = URL(fileURLWithPath: path, isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try screenshot.pngRepresentation.write(to: directory.appendingPathComponent("\(name).png"))
+            } catch {
+                XCTFail("Could not save \(name): \(error)")
+            }
+        }
+        let shot = XCTAttachment(screenshot: screenshot)
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// TestFlight 2612140941 crashed on tapping the mic. Tap it, allow access, let it
     /// listen, and the app must still be in the foreground with the field intact.
     func testDictationTapNeverCrashes() {
@@ -366,6 +466,11 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(scroll.waitForExistence(timeout: 5))
         let fab = app.buttons["timeline.new"]
         XCTAssertTrue(fab.waitForExistence(timeout: 3))
+        for id in ["timeline.camera", "timeline.mic"] {
+            let shortcut = app.buttons[id]
+            XCTAssertTrue(shortcut.isHittable)
+            XCTAssertGreaterThanOrEqual(shortcut.frame.minY, fab.frame.minY)
+        }
 
         let todayDot = app.buttons["dot.00000000-0000-4000-8000-000000000001"]
         XCTAssertTrue(todayDot.waitForExistence(timeout: 5))

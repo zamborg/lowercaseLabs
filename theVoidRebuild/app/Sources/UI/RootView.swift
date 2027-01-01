@@ -6,8 +6,8 @@ import SwiftUI
 struct RootView: View {
     private enum Screen: Equatable {
         case input
-        case camera
-        case tag
+        case camera(fromTimeline: Bool)
+        case tag(fromCamera: Bool)
         case timeline
     }
 
@@ -28,6 +28,7 @@ struct RootView: View {
     @State private var isSavingPhoto = false
     @State private var editingCheckIn: CheckIn?
     @State private var inputFocusNonce: Int = 0
+    @State private var startsDictation = false
     @State private var newlySavedID: UUID?
     @State private var timelineRevision: Int = 0
     @State private var warmedClassifier = false
@@ -55,17 +56,22 @@ struct RootView: View {
                     isEditing: editingCheckIn != nil,
                     focusNonce: inputFocusNonce,
                     autoFocus: editingCheckIn != nil,
-                    onInputReady: warmClassifierIfNeeded,
+                    startsDictation: startsDictation,
+                    capturedPhotos: capturedPhotos,
+                    onInputReady: {
+                        startsDictation = false
+                        warmClassifierIfNeeded()
+                    },
                     onOpenCamera: {
                         warmClassifierIfNeeded()
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                            screen = .camera
+                            screen = .camera(fromTimeline: false)
                         }
                     },
                     onDone: {
                         warmClassifierIfNeeded()
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                            screen = .tag
+                            screen = .tag(fromCamera: false)
                         }
                     },
                     onOpenTimeline: {
@@ -76,23 +82,24 @@ struct RootView: View {
                         }
                     }
                 )
-            case .camera:
+            case let .camera(fromTimeline):
                 PhotoCaptureView(
                     controller: makePhotoCaptureController(),
                     caption: draftText,
                     onClose: {
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                            screen = .input
+                            screen = fromTimeline ? .timeline : .input
                         }
                     },
                     onKeep: { pair in
+                        let returnsToComposer = fromTimeline || capturedPhotos != nil
                         capturedPhotos = pair
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                            screen = .tag
+                            screen = returnsToComposer ? .input : .tag(fromCamera: true)
                         }
                     }
                 )
-            case .tag:
+            case let .tag(fromCamera):
                 TagView(
                     text: draftText,
                     isEditing: editingCheckIn != nil,
@@ -101,10 +108,10 @@ struct RootView: View {
                     initialShared: editingCheckIn?.isShared,
                     capturedPhotos: capturedPhotos,
                     onBack: {
-                        if capturedPhotos != nil {
+                        if fromCamera {
                             capturedPhotos = nil
                             withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                                screen = .camera
+                                screen = .camera(fromTimeline: false)
                             }
                         } else {
                             inputFocusNonce += 1
@@ -125,6 +132,8 @@ struct RootView: View {
                     undoToastVisible: pendingDeleteCheckIn != nil,
                     onUndoDelete: undoPendingDelete,
                     onNewCheckIn: openFreshInput,
+                    onOpenCamera: openFreshCamera,
+                    onDictate: openFreshDictation,
                     onSelectCheckIn: { checkIn in
                         selectedCheckIn = checkIn
                     },
@@ -199,12 +208,33 @@ struct RootView: View {
 
     // MARK: - Navigation Actions
 
-    /// Opens a fresh, empty, unfocused check-in input (calm launch; never pre-filled or an edit draft).
-    private func openFreshInput() {
+    private func resetDraft() {
         editingCheckIn = nil
         capturedPhotos = nil
         draftText = ""
         inputFocusNonce += 1
+        startsDictation = false
+    }
+
+    /// Opens a fresh, empty, unfocused check-in input (calm launch; never pre-filled or an edit draft).
+    private func openFreshInput() {
+        resetDraft()
+        withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+            screen = .input
+        }
+    }
+
+    private func openFreshCamera() {
+        resetDraft()
+        warmClassifierIfNeeded()
+        withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
+            screen = .camera(fromTimeline: true)
+        }
+    }
+
+    private func openFreshDictation() {
+        resetDraft()
+        startsDictation = true
         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
             screen = .input
         }

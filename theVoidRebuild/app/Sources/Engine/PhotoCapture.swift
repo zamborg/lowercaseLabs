@@ -2,14 +2,43 @@ import AVFoundation
 import Foundation
 import UIKit
 
+struct PhotoZoom: Equatable, Sendable {
+    let wideFactor: CGFloat
+    let range: ClosedRange<CGFloat>
+    let presets: [CGFloat]
+
+    init(switchOvers: [CGFloat], hasUltraWide: Bool, range: ClosedRange<CGFloat>) {
+        self.range = range
+        wideFactor = hasUltraWide ? switchOvers.first ?? 1 : 1
+        let optical = [range.lowerBound, wideFactor] + switchOvers
+        let candidates = switchOvers.isEmpty ? [wideFactor, wideFactor * 2] : optical
+        presets = Array(Set(candidates.map { min(max($0, range.lowerBound), range.upperBound) })).sorted()
+    }
+
+    func clamp(_ factor: CGFloat) -> CGFloat {
+        min(max(factor, range.lowerBound), range.upperBound)
+    }
+
+    func label(for factor: CGFloat) -> String {
+        "\(Double(factor / wideFactor).formatted(.number.precision(.fractionLength(0...1))))×"
+    }
+}
+
 @MainActor protocol PhotoCaptureSource: AnyObject {
     var requiresCameraPermission: Bool { get }
     var backPreviewLayer: AVCaptureVideoPreviewLayer? { get }
     var frontPreviewLayer: AVCaptureVideoPreviewLayer? { get }
     var fixturePreviewPair: CapturedPhotoPair? { get }
+    var zoom: PhotoZoom? { get }
+    func setZoom(_ factor: CGFloat, animated: Bool) async
     func start() async throws
     func capture() async throws -> CapturedPhotoPair
     func stop() async
+}
+
+extension PhotoCaptureSource {
+    var zoom: PhotoZoom? { nil }
+    func setZoom(_ factor: CGFloat, animated: Bool) async {}
 }
 
 enum PhotoCaptureError: Error, Equatable { case unsupported, unavailable, cancelled, timedOut, invalidImage, backCameraStalled, frontCameraStalled }
@@ -24,6 +53,7 @@ enum PhotoFixtureImages {
 
 @MainActor final class FixturePhotoCaptureSource: PhotoCaptureSource {
     let requiresCameraPermission = false
+    let zoom: PhotoZoom? = PhotoZoom(switchOvers: [2, 4], hasUltraWide: true, range: 1...8)
     var backPreviewLayer: AVCaptureVideoPreviewLayer? { nil }
     var frontPreviewLayer: AVCaptureVideoPreviewLayer? { nil }
     private(set) var fixturePreviewPair: CapturedPhotoPair?
@@ -46,10 +76,14 @@ enum PhotoFixtureImages {
     var backPreviewLayer: AVCaptureVideoPreviewLayer? { worker?.backPreview }
     var frontPreviewLayer: AVCaptureVideoPreviewLayer? { worker?.frontPreview }
     var fixturePreviewPair: CapturedPhotoPair? { nil }
+    private(set) var zoom: PhotoZoom?
     func start() async throws {
         guard Self.isSupported else { throw PhotoCaptureError.unsupported }
         if worker == nil { worker = MultiCameraCapture() }
-        try await worker?.start()
+        zoom = try await worker?.start()
+    }
+    func setZoom(_ factor: CGFloat, animated: Bool) async {
+        await worker?.setZoom(factor, animated: animated)
     }
     func capture() async throws -> CapturedPhotoPair {
         guard let worker else { throw PhotoCaptureError.unavailable }
@@ -64,6 +98,8 @@ enum PhotoFixtureImages {
     private(set) var state: State = .idle
     private(set) var photo: CapturedPhotoPair?
     private(set) var hintMessage: String?
+    private(set) var zoom: PhotoZoom?
+    private(set) var currentZoom: CGFloat = 1
     private let source: any PhotoCaptureSource
     private let authorization: () -> AVAuthorizationStatus
     private let requestPermission: () async -> Bool
@@ -114,6 +150,8 @@ enum PhotoFixtureImages {
         do {
             try await source.start()
             guard generation == session, !Task.isCancelled else { return }
+            zoom = source.zoom
+            if let zoom { currentZoom = zoom.clamp(zoom.wideFactor) }
             state = .ready
         } catch {
             guard generation == session else { return }
@@ -122,11 +160,21 @@ enum PhotoFixtureImages {
             hintMessage = state == .unsupported ? "Both cameras aren't available on this device." : "Couldn't open both cameras. Try again."
         }
     }
+    func setZoom(_ factor: CGFloat, animated: Bool) async {
+        guard state == .ready, let zoom else { return }
+        currentZoom = zoom.clamp(factor)
+        await source.setZoom(currentZoom, animated: animated)
+    }
     func capture() async {
         guard state == .ready else { return }
         let session = generation
         state = .capturing
         do {
+            if zoom != nil {
+                await source.setZoom(currentZoom, animated: false)
+                guard generation == session else { return }
+                try Task.checkCancellation()
+            }
             let pair = try await source.capture()
             guard generation == session, !Task.isCancelled else { return }
             photo = pair

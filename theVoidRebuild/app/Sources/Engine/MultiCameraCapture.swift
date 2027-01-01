@@ -21,7 +21,7 @@ final class MultiCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     private let backOutput = AVCaptureVideoDataOutput()
     private let frontOutput = AVCaptureVideoDataOutput()
     private var observers: [NSObjectProtocol] = []
-    private var configured = false
+    private var rearDevice: AVCaptureDevice?
     private var pending: (id: UUID, continuation: CheckedContinuation<CapturedPhotoPair, Error>)?
     private var pairer = DualFramePairer<CMSampleBuffer>()
     private lazy var renderer = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
@@ -33,28 +33,57 @@ final class MultiCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         frontPreview = AVCaptureVideoPreviewLayer(sessionWithNoConnection: session)
         super.init()
     }
-    func start() async throws {
-        try await withCheckedThrowingContinuation { (reply: CheckedContinuation<Void, Error>) in
+    func start() async throws -> PhotoZoom {
+        try await withCheckedThrowingContinuation { (reply: CheckedContinuation<PhotoZoom, Error>) in
             sessionQueue.async { [self] in
                 do {
-                    if !configured {
-                        for width in [1920, 1280, 640] {
-                            try configure(maxWidth: width)
-                            if session.hardwareCost <= 1, session.systemPressureCost <= 1 { configured = true; break }
-                        }
-                        guard configured else {
-                            cameraLog.error("start: no multi-cam configuration within cost hardware=\(self.session.hardwareCost, privacy: .public) pressure=\(self.session.systemPressureCost, privacy: .public)")
-                            throw PhotoCaptureError.unsupported
-                        }
-                        cameraLog.info("start: configured hardwareCost=\(self.session.hardwareCost, privacy: .public) systemPressureCost=\(self.session.systemPressureCost, privacy: .public)")
+                    let zoom: PhotoZoom
+                    if let rearDevice {
+                        if !session.isRunning { session.startRunning() }
+                        guard session.isRunning else { cameraLog.error("start: session did not run"); throw PhotoCaptureError.unavailable }
+                        zoom = Self.zoom(for: rearDevice)
+                        try applyZoom(zoom.wideFactor, to: rearDevice, animated: false)
+                    } else {
+                        let (device, configuration) = try configureAndStart()
+                        rearDevice = device
+                        zoom = configuration
                         observeSession()
                     }
-                    if !session.isRunning { session.startRunning() }
-                    guard session.isRunning else { cameraLog.error("start: session did not run"); throw PhotoCaptureError.unavailable }
                     cameraLog.info("start: running")
-                    reply.resume()
+                    reply.resume(returning: zoom)
                 } catch { reply.resume(throwing: error) }
             }
+        }
+    }
+
+    func setZoom(_ factor: CGFloat, animated: Bool) async {
+        await withCheckedContinuation { (reply: CheckedContinuation<Void, Never>) in
+            sessionQueue.async { [self] in
+                defer { reply.resume() }
+                guard session.isRunning, let rearDevice else { return }
+                do { try applyZoom(factor, to: rearDevice, animated: animated) }
+                catch { cameraLog.error("zoom: \(error.localizedDescription, privacy: .public)") }
+            }
+        }
+    }
+
+    private static func zoom(for device: AVCaptureDevice) -> PhotoZoom {
+        PhotoZoom(
+            switchOvers: device.virtualDeviceSwitchOverVideoZoomFactors.map { CGFloat($0.doubleValue) },
+            hasUltraWide: device.constituentDevices.contains { $0.deviceType == .builtInUltraWideCamera },
+            range: device.minAvailableVideoZoomFactor...device.maxAvailableVideoZoomFactor
+        )
+    }
+
+    private func applyZoom(_ factor: CGFloat, to device: AVCaptureDevice, animated: Bool) throws {
+        try device.lockForConfiguration()
+        defer { device.unlockForConfiguration() }
+        let factor = min(max(factor, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
+        device.cancelVideoZoomRamp()
+        if animated {
+            device.ramp(toVideoZoomFactor: factor, withRate: 8)
+        } else {
+            device.videoZoomFactor = factor
         }
     }
     func stop() async {
@@ -84,7 +113,37 @@ final class MultiCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         }
     }
 
-    private func configure(maxWidth: Int) throws {
+    private func configureAndStart() throws -> (AVCaptureDevice, PhotoZoom) {
+        guard let front = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) else {
+            throw PhotoCaptureError.unsupported
+        }
+        let types: [AVCaptureDevice.DeviceType] = [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera]
+        let discovery = AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .video, position: .unspecified)
+        var lastError: any Error = PhotoCaptureError.unsupported
+        for type in types {
+            guard let back = AVCaptureDevice.default(type, for: .video, position: .back) else { continue }
+            if back.isVirtualDevice && !discovery.supportedMultiCamDeviceSets.contains(where: { $0.contains(back) && $0.contains(front) }) { continue }
+            for width in [1920, 1280, 640] {
+                do {
+                    try configure(back: back, front: front, maxWidth: width)
+                    guard session.hardwareCost <= 1, session.systemPressureCost <= 1 else { continue }
+                    session.startRunning()
+                    guard session.isRunning else { lastError = PhotoCaptureError.unavailable; continue }
+                    let zoom = Self.zoom(for: back)
+                    try applyZoom(zoom.wideFactor, to: back, animated: false)
+                    cameraLog.info("start: configured hardwareCost=\(self.session.hardwareCost, privacy: .public) systemPressureCost=\(self.session.systemPressureCost, privacy: .public)")
+                    return (back, zoom)
+                } catch {
+                    if session.isRunning { session.stopRunning() }
+                    lastError = error
+                }
+            }
+        }
+        cameraLog.error("start: no usable multi-cam configuration")
+        throw lastError
+    }
+
+    private func configure(back: AVCaptureDevice, front: AVCaptureDevice, maxWidth: Int) throws {
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         backOutput.setSampleBufferDelegate(nil, queue: nil)
@@ -92,8 +151,6 @@ final class MultiCameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         for connection in session.connections { session.removeConnection(connection) }
         for input in session.inputs { session.removeInput(input) }
         for output in session.outputs { session.removeOutput(output) }
-        guard let back = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-              let front = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) else { throw PhotoCaptureError.unsupported }
         try connect(back, output: backOutput, preview: backPreview, maxWidth: maxWidth)
         try connect(front, output: frontOutput, preview: frontPreview, maxWidth: maxWidth)
         backOutput.setSampleBufferDelegate(self, queue: frameQueue)

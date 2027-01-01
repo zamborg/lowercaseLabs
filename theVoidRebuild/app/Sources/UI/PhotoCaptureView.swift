@@ -18,6 +18,14 @@ struct DualPhotoCircleView: View {
     var swapIdentifier: String? = nil
     var compositeIdentifier: String? = nil
     var onSwap: (() -> Void)? = nil
+    var onRearMagnify: ((CGFloat) -> Void)? = nil
+    var onRearMagnifyEnded: (() -> Void)? = nil
+
+    private var rearMagnify: some Gesture {
+        MagnifyGesture()
+            .onChanged { onRearMagnify?($0.magnification) }
+            .onEnded { _ in onRearMagnifyEnded?() }
+    }
 
     private var smallSize: CGFloat { diameter * 0.38 }
     private var ringWidth: CGFloat { diameter >= 160 ? 4 : 2 }
@@ -31,6 +39,7 @@ struct DualPhotoCircleView: View {
     var body: some View {
         let content = ZStack(alignment: .topLeading) {
             circleSlot(layer: mainLayer, image: mainImage, size: diameter, showIndicator: true)
+                .gesture(rearMagnify, including: !swapped && onRearMagnify != nil ? .all : .none)
 
             smallCircleView
                 .offset(x: insetOffset, y: insetOffset)
@@ -60,6 +69,7 @@ struct DualPhotoCircleView: View {
             .accessibilityLabel("Swap photos")
             .accessibilityValue(swapped ? "swapped" : "default")
             .accessibilityIdentifier(swapIdentifier ?? "photo.swap")
+            .simultaneousGesture(rearMagnify, including: swapped && onRearMagnify != nil ? .all : .subviews)
         } else {
             badge
         }
@@ -123,6 +133,7 @@ struct PhotoCaptureView: View {
 
     @State private var controller: PhotoCaptureController
     @State private var swapped = false
+    @State private var pinchStartZoom: CGFloat?
     @State private var cachedBackImage: UIImage?
     @State private var cachedFrontImage: UIImage?
     @State private var cachedPair: CapturedPhotoPair?
@@ -204,25 +215,11 @@ struct PhotoCaptureView: View {
                     Spacer(minLength: 12)
 
                     VStack(spacing: 16) {
-                        DualPhotoCircleView(
-                            backImage: showsLiveLayers ? nil : cachedBackImage,
-                            frontImage: showsLiveLayers ? nil : cachedFrontImage,
-                            backLayer: showsLiveLayers ? controller.backPreviewLayer : nil,
-                            frontLayer: showsLiveLayers ? controller.frontPreviewLayer : nil,
-                            swapped: swapped,
-                            diameter: diameter,
-                            palette: palette,
-                            isLoading: isStarting,
-                            showPlaceholderIcon: isErrorState,
-                            swapIdentifier: "camera.swap",
-                            compositeIdentifier: "camera.composite",
-                            onSwap: {
-                                withAnimation(VoidMotion.quick(reduceMotion: reduceMotion)) {
-                                    swapped.toggle()
-                                }
-                            }
-                        )
-                        .scaleEffect(snapDip && !reduceMotion ? 0.95 : 1.0)
+                        preview(diameter: diameter)
+
+                        if controller.state == .ready, let zoom = controller.zoom {
+                            zoomChips(zoom)
+                        }
 
                         if !trimmedCaption.isEmpty {
                             Text(trimmedCaption)
@@ -320,6 +317,60 @@ struct PhotoCaptureView: View {
                         syncCachedImages()
                     }
                 }
+            }
+        }
+    }
+
+    private func preview(diameter: CGFloat) -> some View {
+        DualPhotoCircleView(
+            backImage: showsLiveLayers ? nil : cachedBackImage,
+            frontImage: showsLiveLayers ? nil : cachedFrontImage,
+            backLayer: showsLiveLayers ? controller.backPreviewLayer : nil,
+            frontLayer: showsLiveLayers ? controller.frontPreviewLayer : nil,
+            swapped: swapped,
+            diameter: diameter,
+            palette: palette,
+            isLoading: isStarting,
+            showPlaceholderIcon: isErrorState,
+            swapIdentifier: "camera.swap",
+            compositeIdentifier: "camera.composite",
+            onSwap: {
+                pinchStartZoom = nil
+                withAnimation(VoidMotion.quick(reduceMotion: reduceMotion)) {
+                    swapped.toggle()
+                }
+            },
+            onRearMagnify: controller.state == .ready ? { updatePinchZoom($0) } : nil,
+            onRearMagnifyEnded: { pinchStartZoom = nil }
+        )
+        .scaleEffect(snapDip && !reduceMotion ? 0.95 : 1.0)
+    }
+
+    private func updatePinchZoom(_ magnification: CGFloat) {
+        let base = pinchStartZoom ?? controller.currentZoom
+        pinchStartZoom = base
+        Task { await controller.setZoom(base * magnification, animated: false) }
+    }
+
+    private func zoomChips(_ zoom: PhotoZoom) -> some View {
+        let active = zoom.presets.min { abs($0 - controller.currentZoom) < abs($1 - controller.currentZoom) }
+        return HStack(spacing: 8) {
+            ForEach(zoom.presets, id: \.self) { factor in
+                let selected = active == factor
+                Button {
+                    Task { await controller.setZoom(factor, animated: true) }
+                } label: {
+                    Text(zoom.label(for: selected ? controller.currentZoom : factor))
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(selected ? palette.bg : palette.ink)
+                        .frame(width: 38, height: 38)
+                        .background(selected ? palette.ink : palette.soft2, in: Circle())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(VoidPressStyle.round)
+                .accessibilityIdentifier("camera.zoom.\(zoom.label(for: factor))")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
     }

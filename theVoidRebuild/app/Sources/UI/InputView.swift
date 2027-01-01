@@ -71,6 +71,8 @@ struct InputView: View {
     let isEditing: Bool
     let focusNonce: Int
     var autoFocus: Bool = false
+    var startsDictation: Bool = false
+    let capturedPhotos: CapturedPhotoPair?
     var controlHandle: InputControlHandle? = nil
     var onInputReady: () -> Void = {}
     var onOpenCamera: () -> Void = {}
@@ -91,6 +93,8 @@ struct InputView: View {
         isEditing: Bool,
         focusNonce: Int,
         autoFocus: Bool = false,
+        startsDictation: Bool = false,
+        capturedPhotos: CapturedPhotoPair? = nil,
         dictation: (any DictationControlling)? = nil,
         controlHandle: InputControlHandle? = nil,
         onInputReady: @escaping () -> Void = {},
@@ -102,6 +106,8 @@ struct InputView: View {
         self.isEditing = isEditing
         self.focusNonce = focusNonce
         self.autoFocus = autoFocus
+        self.startsDictation = startsDictation
+        self.capturedPhotos = capturedPhotos
         self._dictation = State(initialValue: dictation ?? DictationController())
         self.controlHandle = controlHandle
         self.onInputReady = onInputReady
@@ -116,6 +122,21 @@ struct InputView: View {
         VStack(spacing: 0) {
             topBar
 
+            if let capturedPhotos {
+                DualPhotoCircleView(
+                    backImage: UIImage(data: capturedPhotos.backData),
+                    frontImage: UIImage(data: capturedPhotos.frontData),
+                    backLayer: nil,
+                    frontLayer: nil,
+                    swapped: false,
+                    diameter: 64,
+                    palette: palette
+                )
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Captured photo pair")
+                .accessibilityIdentifier("input.photoPreview")
+            }
+
             VoidTextEditor(
                 text: $text,
                 selection: $selection,
@@ -129,6 +150,7 @@ struct InputView: View {
                 onInputReady: {
                     InputReadySignpost.emitOnce()
                     DictationController.warmUpIfAuthorized()
+                    if startsDictation { toggleDictation() }
                     onInputReady()
                 }
             )
@@ -141,6 +163,7 @@ struct InputView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 22)
                     .padding(.bottom, 10)
+                    .accessibilityIdentifier("input.dictationHint")
             }
 
             bottomControls
@@ -189,21 +212,23 @@ struct InputView: View {
         .padding(.top, 4)
     }
 
+    private func toggleDictation() {
+        dictation.toggle(
+            currentText: textBridge.currentText ?? text,
+            selection: textBridge.currentSelection ?? selection
+        ) { range, replacement in
+            textBridge.applySpeechEdit(
+                range: range,
+                replacement: replacement,
+                desiredSelection: dictation.desiredSelection
+            )
+        }
+    }
+
     private var bottomControls: some View {
         HStack(spacing: 14) {
             HStack(spacing: 10) {
-                Button {
-                    dictation.toggle(
-                        currentText: textBridge.currentText ?? text,
-                        selection: textBridge.currentSelection ?? selection
-                    ) { range, replacement in
-                        textBridge.applySpeechEdit(
-                            range: range,
-                            replacement: replacement,
-                            desiredSelection: dictation.desiredSelection
-                        )
-                    }
-                } label: {
+                Button(action: toggleDictation) {
                     ZStack {
                         if dictation.isListening {
                             Circle()
