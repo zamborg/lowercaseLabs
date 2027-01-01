@@ -99,11 +99,18 @@ final class FlowTests: XCTestCase {
         let composer = app.textViews["input.text"]
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
         XCTAssertTrue(app.otherElements["input.photoPreview"].exists)
+        app.buttons["input.camera"].tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
         composer.tap()
         composer.typeText("Caption from the timeline")
         app.buttons["input.done"].tap()
         XCTAssertTrue(app.otherElements["tag.pad"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.otherElements["tag.photoPreview"].waitForExistence(timeout: 3))
+        app.buttons["tag.back"].tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["input.photoPreview"].exists)
     }
 
     func testTimelineMicShortcutImmediatelyStartsDictation() {

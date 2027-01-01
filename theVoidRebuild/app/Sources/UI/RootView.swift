@@ -6,8 +6,8 @@ import SwiftUI
 struct RootView: View {
     private enum Screen: Equatable {
         case input
-        case camera
-        case tag
+        case camera(fromTimeline: Bool)
+        case tag(fromCamera: Bool)
         case timeline
     }
 
@@ -29,7 +29,6 @@ struct RootView: View {
     @State private var editingCheckIn: CheckIn?
     @State private var inputFocusNonce: Int = 0
     @State private var startsDictation = false
-    @State private var cameraOrigin: Screen = .input
     @State private var newlySavedID: UUID?
     @State private var timelineRevision: Int = 0
     @State private var warmedClassifier = false
@@ -64,16 +63,15 @@ struct RootView: View {
                         warmClassifierIfNeeded()
                     },
                     onOpenCamera: {
-                        cameraOrigin = .input
                         warmClassifierIfNeeded()
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                            screen = .camera
+                            screen = .camera(fromTimeline: false)
                         }
                     },
                     onDone: {
                         warmClassifierIfNeeded()
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                            screen = .tag
+                            screen = .tag(fromCamera: false)
                         }
                     },
                     onOpenTimeline: {
@@ -84,23 +82,24 @@ struct RootView: View {
                         }
                     }
                 )
-            case .camera:
+            case let .camera(fromTimeline):
                 PhotoCaptureView(
                     controller: makePhotoCaptureController(),
                     caption: draftText,
                     onClose: {
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                            screen = cameraOrigin
+                            screen = fromTimeline ? .timeline : .input
                         }
                     },
                     onKeep: { pair in
+                        let returnsToComposer = fromTimeline || capturedPhotos != nil
                         capturedPhotos = pair
                         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                            screen = cameraOrigin == .timeline ? .input : .tag
+                            screen = returnsToComposer ? .input : .tag(fromCamera: true)
                         }
                     }
                 )
-            case .tag:
+            case let .tag(fromCamera):
                 TagView(
                     text: draftText,
                     isEditing: editingCheckIn != nil,
@@ -109,10 +108,10 @@ struct RootView: View {
                     initialShared: editingCheckIn?.isShared,
                     capturedPhotos: capturedPhotos,
                     onBack: {
-                        if capturedPhotos != nil && cameraOrigin == .input {
+                        if fromCamera {
                             capturedPhotos = nil
                             withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-                                screen = .camera
+                                screen = .camera(fromTimeline: false)
                             }
                         } else {
                             inputFocusNonce += 1
@@ -227,10 +226,9 @@ struct RootView: View {
 
     private func openFreshCamera() {
         resetDraft()
-        cameraOrigin = .timeline
         warmClassifierIfNeeded()
         withAnimation(VoidMotion.spring(reduceMotion: reduceMotion)) {
-            screen = .camera
+            screen = .camera(fromTimeline: true)
         }
     }
 
