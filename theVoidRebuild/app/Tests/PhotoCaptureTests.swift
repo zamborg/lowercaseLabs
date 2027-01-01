@@ -30,6 +30,22 @@ final class PhotoCaptureTests: XCTestCase {
         XCTAssertEqual(controller.currentZoom, 1)
     }
 
+    @MainActor func testCaptureSnapsZoomToSelectedTargetBeforeRequestingFrames() async {
+        let source = InjectedPhotoSource(pair: CapturedPhotoPair(backData: Data(), frontData: Data()))
+        source.zoom = PhotoZoom(switchOvers: [2, 4], hasUltraWide: true, range: 1...4)
+        let controller = PhotoCaptureController(source: source)
+        await controller.start()
+        await controller.setZoom(8, animated: true)
+        XCTAssertEqual(source.zoomChanges.map(\.animated), [true])
+
+        await controller.capture()
+
+        XCTAssertEqual(source.zoomChanges.map(\.factor), [4, 4])
+        XCTAssertEqual(source.zoomChanges.map(\.animated), [true, false])
+        XCTAssertEqual(source.zoomChangeCountAtCapture, 2)
+        XCTAssertEqual(controller.state, .captured)
+    }
+
     @MainActor func testDeniedAndRestrictedCameraDoNotStartHardware() async {
         for status in [AVAuthorizationStatus.denied, .restricted] {
             let source = InjectedPhotoSource(pair: CapturedPhotoPair(backData: Data(), frontData: Data()), requiresCameraPermission: true)

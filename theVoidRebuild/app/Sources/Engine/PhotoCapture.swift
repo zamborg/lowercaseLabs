@@ -170,6 +170,11 @@ enum PhotoFixtureImages {
         let session = generation
         state = .capturing
         do {
+            if zoom != nil {
+                await source.setZoom(currentZoom, animated: false)
+                guard generation == session else { return }
+                try Task.checkCancellation()
+            }
             let pair = try await source.capture()
             guard generation == session, !Task.isCancelled else { return }
             photo = pair
